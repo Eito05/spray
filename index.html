@@ -544,9 +544,17 @@ function generate(){const w=wall($("genWall").value);
  const byHigh=hands.slice().sort((a,b)=>a.cy-b.cy);
  const startPool=byLow.slice(0,Math.max(2,Math.ceil(hands.length*0.2)));
  const goalPool=byHigh.slice(0,Math.max(2,Math.ceil(hands.length*0.2)));
- let cur=startPool.sort((a,b)=>(b.cy+score(b)*0.03)-(a.cy+score(a)*0.03))[0];
- const goal=goalPool.filter(h=>h.id!==cur.id)
-  .sort((a,b)=>((1-a.cy)+score(a)*0.03)-((1-b.cy)+score(b)*0.03))[0];
+ // 作り直しのたびにスタート・ゴールも含めて新しく選ぶ（前回と同じ組み合わせは避ける）
+ const prevSeq=curProblem?curProblem.seq:[];
+ const pickWeighted=pool=>{
+  const scored=pool.map(h=>({h,v:Math.random()})).sort((a,b)=>b.v-a.v);
+  return scored[0].h;};
+ let cur,goal,tries=0;
+ do{
+  cur=pickWeighted(startPool);
+  goal=pickWeighted(goalPool.filter(h=>h.id!==cur.id));
+  tries++;
+ }while(tries<12&&prevSeq.length&&cur.id===prevSeq[0]&&goal.id===prevSeq[prevSeq.length-1]);
  const seq=[cur];const used=new Set([cur.id,goal.id]);
  const maxSteps=wantMoves?Math.max(0,wantMoves-1):6;
  for(let step=0;step<maxSteps;step++){
