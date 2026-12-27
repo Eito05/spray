@@ -33,6 +33,12 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <div class="row" style="margin-bottom:8px"><button id="zoomOut">− ズーム</button><button id="zoomIn">＋ ズーム</button><button id="zoomReset">等倍</button></div>
   <div class="row" id="unlockRow" style="display:none;margin-bottom:8px"><button id="unlockBtn">選択を解除</button></div>
   <div id="wallZoomWrap" style="overflow:auto;max-height:72vh;border-radius:12px;-webkit-overflow-scrolling:touch"><canvas id="wallCanvas" class="stage"></canvas></div>
+  <label>距離感キャリブレーション（任意）</label>
+  <div class="small">地面の位置と頭の高さを写真上で指定して、その高さが何cmか教えると、距離をcmで表示します。</div>
+  <div class="row"><button id="calibGround">地面を指定</button><button id="calibHead">頭の高さを指定</button></div>
+  <label>地面から頭までの高さ（cm）</label><input id="calibCm" type="number" inputmode="numeric" placeholder="例: 170">
+  <div class="row" style="margin-top:8px"><button id="calibSave">キャリブレーションを保存</button><button id="calibClear">解除</button></div>
+  <div class="small" id="calibNote"></div>
   <label>手動登録の方法</label>
   <div class="row"><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
   <div class="small" id="wallHint">写真の上を指でなぞると、その輪郭のままホールドになります。</div>
@@ -117,9 +123,15 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));return true;}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const FEEL_COLOR={5:"#30d158",4:"#a6e635",3:"#ffd60a",2:"#ff9f0a",1:"#ff453a"};
 let curWallId=null,candidates=[],rejectMode=false,mode="draw",editHoldId=null,pendingPts=null;
-let learnFrom=null,learnTo=null,curProblem=null;let learnFroms=[],fromMode="separate",fromHand="右",toHand="右",editRecId=null;let learnFeet={L:null,R:null},footTarget=null,oneHand="右";let myProbSeq=[],myProbMode=false;
+let learnFrom=null,learnTo=null,curProblem=null;let learnFroms=[],fromMode="separate",fromHand="右",toHand="右",editRecId=null;let learnFeet={L:null,R:null},footTarget=null,oneHand="右";let myProbSeq=[],myProbMode=false;let calibTarget=null,calibDraft={};
 const wall=id=>DB.walls.find(w=>w.id===id);
 const dist=(a,b)=>Math.hypot(a.cx-b.cx,a.cy-b.cy);
+function distCm(w,a,b){if(!w||!w.calib)return null;
+ const cmPerY=w.calib.cm/Math.abs(w.calib.groundY-w.calib.headY);
+ const dx=(a.cx-b.cx)*(w.w/w.h),dy=a.cy-b.cy;
+ return Math.hypot(dx,dy)*cmPerY;}
+function distText(w,a,b){const cm=distCm(w,a,b);
+ return cm?Math.round(cm)+"cm":"画面比"+(dist(a,b)*100).toFixed(0);}
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
@@ -162,7 +174,7 @@ window.renameWall=id=>{const w=wall(id);if(!w)return;
  const t=name.trim();if(!t){alert("名前を入れてください。");return;}
  w.name=t;save();renderWalls();
  if(curWallId===id)$("wallEditTitle").textContent=t;};
-window.openWall=id=>{curWallId=id;candidates=[];$("wallEditCard").style.display="";
+window.openWall=id=>{curWallId=id;candidates=[];calibDraft={};calibTarget=null;$("wallEditCard").style.display="";
  $("wallEditTitle").textContent=wall(id).name;drawWall();};
 
 /* ---------- 描画 ---------- */
@@ -187,6 +199,14 @@ function drawWall(){const w=wall(curWallId);if(!w)return;const cv=$("wallCanvas"
   w.holds.forEach(h=>{outline(ctx,h.pts,cw,ch,FEEL_COLOR[h.feel]||"#fff",[],3);
    label(ctx,h.cx,h.cy,cw,ch,h.type,FEEL_COLOR[h.feel]);});
   if(pendingPts)outline(ctx,pendingPts,cw,ch,"#0a84ff",[],3);
+  const cal=calibDraft.groundY!==undefined||calibDraft.headY!==undefined?calibDraft:w.calib;
+  if(cal){ctx.save();ctx.lineWidth=2;ctx.setLineDash([8,5]);
+   if(cal.groundY!==undefined){ctx.strokeStyle="#30d158";ctx.beginPath();ctx.moveTo(0,cal.groundY*ch);ctx.lineTo(cw,cal.groundY*ch);ctx.stroke();
+    label(ctx,0.08,cal.groundY,cw,ch,"地面","#30d158");}
+   if(cal.headY!==undefined){ctx.strokeStyle="#ffd60a";ctx.beginPath();ctx.moveTo(0,cal.headY*ch);ctx.lineTo(cw,cal.headY*ch);ctx.stroke();
+    label(ctx,0.08,cal.headY,cw,ch,"頭","#ffd60a");}
+   ctx.restore();}
+  $("calibNote").textContent=w.calib?"設定済み: 地面〜頭 "+w.calib.cm+"cm。距離はcmで表示します。":"未設定です。距離は画面比で表示します。";
   $("holdList").innerHTML="登録済みホールド: "+w.holds.length+"個 "+
    w.holds.map(h=>`<button class="chip" onclick="editHoldById('${h.id}')">${esc(h.type)} 保持感${h.feel}${h.foot?" F可":""} ✎</button>`).join("");
  });}
@@ -248,6 +268,19 @@ function setMode(m){mode=m;["Draw","Circle","Tap"].forEach(k=>
  if(!selectionLocked)unlockSelection();
  $("wallHint").textContent=m==="draw"?"ズームしてから指でなぞって囲んでください。囲み終わると選択が固定され、自由にスクロールできます。":
   m==="circle"?"写真をタップすると丸いホールドを置きます。":"ホールドをタップすると編集できます。";}
+$("calibGround").onclick=()=>{calibTarget="groundY";
+ $("wallHint").textContent="写真の地面の位置をタップしてください。";};
+$("calibHead").onclick=()=>{calibTarget="headY";
+ $("wallHint").textContent="写真の頭の高さの位置をタップしてください。";};
+$("calibSave").onclick=()=>{const w=wall(curWallId);if(!w)return;
+ const cm=+$("calibCm").value;
+ const g=calibDraft.groundY!==undefined?calibDraft.groundY:(w.calib&&w.calib.groundY);
+ const h=calibDraft.headY!==undefined?calibDraft.headY:(w.calib&&w.calib.headY);
+ if(g===undefined||h===undefined||!cm||Math.abs(g-h)<0.02){alert("地面と頭の位置を指定して、高さ(cm)を入れてください。");return;}
+ w.calib={groundY:g,headY:h,cm};calibDraft={};save();drawWall();
+ $("wallHint").textContent="キャリブレーションを保存しました。距離はcmで表示します。";};
+$("calibClear").onclick=()=>{const w=wall(curWallId);if(!w)return;
+ delete w.calib;calibDraft={};save();drawWall();};
 $("modeDraw").onclick=()=>setMode("draw");$("modeCircle").onclick=()=>setMode("circle");
 $("modeTap").onclick=()=>setMode("tap");
 
@@ -259,6 +292,8 @@ function nearestHold(w,p,maxD){let best=null,bd=maxD||0.06;
  w.holds.forEach(h=>{const d=Math.hypot(h.cx-p[0],h.cy-p[1]);if(d<bd){bd=d;best=h;}});return best;}
 $("wallCanvas").addEventListener("pointerdown",e=>{const w=wall(curWallId);if(!w||selectionLocked)return;
  e.preventDefault();const p=posOn(e.target,e);
+ if(calibTarget){calibDraft[calibTarget]=p[1];calibTarget=null;drawWall();
+  $("wallHint").textContent="位置を指定しました。もう一方も指定して、高さ(cm)を入れて保存してください。";return;}
  // 候補タップ判定
  let ci=-1,cd=0.07;candidates.forEach((c,i)=>{const d=Math.hypot(c.cx-p[0],c.cy-p[1]);
   if(d<cd){cd=d;ci=i;}});
@@ -382,7 +417,8 @@ $("learnCanvas").addEventListener("pointerdown",e=>{const w=wall($("learnWall").
   $("learnHint").textContent=learnFroms.length<needFrom?"もう1個、元のホールドをタップしてください。":"移動先のホールドをタップしてください。";}
  else if(!learnTo){learnTo=h;
   const d=Math.min(...learnFroms.map(f=>dist(f,learnTo)));
-  $("learnHint").textContent="結果と動きを選んで記録してください。距離は画面比"+(d*100).toFixed(0)+"です。";}
+  const near=learnFroms.slice().sort((a,b)=>dist(a,learnTo)-dist(b,learnTo))[0];
+  $("learnHint").textContent="結果と動きを選んで記録してください。距離はおよそ"+distText(w,near,learnTo)+"です。";}
  renderLearn();});
 $("recClear").onclick=()=>learnReset();
 window.editRecById=id=>{const r=DB.records.find(x=>x.id===id);if(!r)return;
