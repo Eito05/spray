@@ -33,6 +33,9 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <div class="row" style="margin-bottom:8px"><button id="zoomOut">− ズーム</button><button id="zoomIn">＋ ズーム</button><button id="zoomReset">等倍</button></div>
   <div class="row" id="unlockRow" style="display:none;margin-bottom:8px"><button id="unlockBtn">選択を解除</button></div>
   <div id="wallZoomWrap" style="overflow:auto;max-height:72vh;border-radius:12px;-webkit-overflow-scrolling:touch"><canvas id="wallCanvas" class="stage"></canvas></div>
+  <label>壁の傾斜（度、任意）</label>
+  <div class="row"><input id="wallAngle" type="number" inputmode="numeric" placeholder="例: 30（垂壁は0、スラブはマイナス）"><button id="angleSave">傾斜を保存</button></div>
+  <div class="small" id="angleNote"></div>
   <label>距離感キャリブレーション（任意）</label>
   <div class="small">地面の位置と頭の高さを写真上で指定して、その高さが何cmか教えると、距離をcmで表示します。</div>
   <div class="row"><button id="calibGround">地面を指定</button><button id="calibHead">頭の高さを指定</button></div>
@@ -206,6 +209,8 @@ function drawWall(){const w=wall(curWallId);if(!w)return;const cv=$("wallCanvas"
    if(cal.headY!==undefined){ctx.strokeStyle="#ffd60a";ctx.beginPath();ctx.moveTo(0,cal.headY*ch);ctx.lineTo(cw,cal.headY*ch);ctx.stroke();
     label(ctx,0.08,cal.headY,cw,ch,"頭","#ffd60a");}
    ctx.restore();}
+  $("angleNote").textContent=w.angle!==undefined&&w.angle!==null?"傾斜: "+w.angle+"度":"傾斜は未設定です。";
+  if(document.activeElement!==$("wallAngle"))$("wallAngle").value=w.angle??"";
   $("calibNote").textContent=w.calib?"設定済み: 地面〜頭 "+w.calib.cm+"cm。距離はcmで表示します。":"未設定です。距離は画面比で表示します。";
   $("holdList").innerHTML="登録済みホールド: "+w.holds.length+"個 "+
    w.holds.map(h=>`<button class="chip" onclick="editHoldById('${h.id}')">${esc(h.type)} 保持感${h.feel}${h.foot?" F可":""} ✎</button>`).join("");
@@ -268,6 +273,10 @@ function setMode(m){mode=m;["Draw","Circle","Tap"].forEach(k=>
  if(!selectionLocked)unlockSelection();
  $("wallHint").textContent=m==="draw"?"ズームしてから指でなぞって囲んでください。囲み終わると選択が固定され、自由にスクロールできます。":
   m==="circle"?"写真をタップすると丸いホールドを置きます。":"ホールドをタップすると編集できます。";}
+$("angleSave").onclick=()=>{const w=wall(curWallId);if(!w)return;
+ const v=$("wallAngle").value.trim();
+ w.angle=v===""?null:+v;save();renderWalls();drawWall();
+ $("wallHint").textContent=w.angle===null?"傾斜を未設定に戻しました。":"傾斜"+w.angle+"度を保存しました。";};
 $("calibGround").onclick=()=>{calibTarget="groundY";
  $("wallHint").textContent="写真の地面の位置をタップしてください。";};
 $("calibHead").onclick=()=>{calibTarget="headY";
@@ -527,6 +536,7 @@ function generate(){const w=wall($("genWall").value);
   +"手数"+(seq.length-1)+"手（スタート含まずゴール含む）、フット"+feet.length+"個指定。スタートは低い位置、ゴールは高い位置に置きました。"
   +(weakIn?"苦手な保持を"+weakIn+"手含みます。":"")
   +(aim==="reach"?"距離は成功実績の上限付近を狙いました。":aim==="fun"?"保持感の良いホールド中心です。":"")
+  +(w.angle!==undefined&&w.angle!==null?"壁の傾斜は"+w.angle+"度です。":"")
   +(wantGrade?(gradeProbs.length?"グレード要望"+wantGrade+"：登録課題"+gradeProbs.length+"件の平均距離・保持感に寄せました。":"グレード要望"+wantGrade+"の登録課題がまだないため、距離・保持感は仮基準です。学習タブで課題を登録すると精度が上がります。"):"");
  drawProblem();$("genReason").textContent=curProblem.reason;}
 function drawProblem(cv){cv=cv||$("genCanvas");if(!curProblem)return;
