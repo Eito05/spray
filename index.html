@@ -30,9 +30,10 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <div id="wallList"></div>
  </div>
  <div class="card" id="wallEditCard" style="display:none"><h2 id="wallEditTitle"></h2>
-  <canvas id="wallCanvas" class="stage"></canvas>
+  <div class="row" style="margin-bottom:8px"><button id="zoomOut">− ズーム</button><button id="zoomIn">＋ ズーム</button><button id="zoomReset">等倍</button></div>
+  <div id="wallZoomWrap" style="overflow:auto;max-height:72vh;border-radius:12px;-webkit-overflow-scrolling:touch"><canvas id="wallCanvas" class="stage"></canvas></div>
   <label>手動登録の方法</label>
-  <div class="row"><button id="modeScroll">スクロール</button><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
+  <div class="row"><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
   <div class="small" id="wallHint">写真の上を指でなぞると、その輪郭のままホールドになります。</div>
   <div id="holdEditor" style="display:none">
    <h2 style="margin-top:14px">ホールドのデータ</h2>
@@ -42,7 +43,7 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
    <label>大きさ</label><select id="hSize"><option>大</option><option selected>中</option><option>小</option></select>
    <label>フット</label><select id="hFoot"><option value="1">フット可</option><option value="0">フット不可</option></select>
    <label>メモ</label><input id="hMemo" placeholder="例: 右手で持つと効く">
-   <div class="row" style="margin-top:10px"><button id="holdSave" class="primary">保存</button><button id="holdRedraw">描き直す</button><button id="holdDelete">削除</button><button id="holdCancel">キャンセル</button></div>
+   <div class="row" style="margin-top:10px"><button id="holdSave" class="primary">保存</button><button id="holdRedraw">描き直す</button><button id="holdDelete">削除</button><button id="holdCancel">解除</button></div>
   </div>
   <div id="holdList" class="small"></div>
  </div>
@@ -218,7 +219,6 @@ function setMode(m){mode=m;["Scroll","Draw","Circle","Tap"].forEach(k=>
  $("wallHint").textContent=m==="scroll"?"写真の上でもページをスクロールできます。囲むときは「なぞって囲む」に切り替えてください。":
   m==="draw"?"写真の上を指でなぞると、その輪郭のままホールドになります。スクロールしたいときは「スクロール」に切り替えてください。":
   m==="circle"?"写真をタップすると丸いホールドを置きます。":"ホールドをタップすると編集できます。";}
-$("modeScroll").onclick=()=>setMode("scroll");
 $("modeDraw").onclick=()=>setMode("draw");$("modeCircle").onclick=()=>setMode("circle");
 $("modeTap").onclick=()=>setMode("tap");
 
@@ -228,7 +228,7 @@ function posOn(cv,e){const r=cv.getBoundingClientRect();
  return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];}
 function nearestHold(w,p,maxD){let best=null,bd=maxD||0.06;
  w.holds.forEach(h=>{const d=Math.hypot(h.cx-p[0],h.cy-p[1]);if(d<bd){bd=d;best=h;}});return best;}
-$("wallCanvas").addEventListener("pointerdown",e=>{const w=wall(curWallId);if(!w||mode==="scroll")return;
+$("wallCanvas").addEventListener("pointerdown",e=>{const w=wall(curWallId);if(!w||selectionLocked)return;
  e.preventDefault();const p=posOn(e.target,e);
  // 候補タップ判定
  let ci=-1,cd=0.07;candidates.forEach((c,i)=>{const d=Math.hypot(c.cx-p[0],c.cy-p[1]);
@@ -250,9 +250,9 @@ $("wallCanvas").addEventListener("pointerup",e=>{if(!drawing)return;
  startNewHold(pts);});
 function centroid(pts){return[pts.reduce((s,p)=>s+p[0],0)/pts.length,
  pts.reduce((s,p)=>s+p[1],0)/pts.length];}
-function startNewHold(pts){pendingPts=pts;editHoldId=null;
+function startNewHold(pts){pendingPts=pts;editHoldId=null;selectionLocked=true;lockSelection();
  $("holdEditor").style.display="";$("holdDelete").disabled=true;drawWall();}
-function openEditor(h){editHoldId=h.id;pendingPts=null;
+function openEditor(h){editHoldId=h.id;pendingPts=null;selectionLocked=true;lockSelection();
  $("hType").value=h.type;$("hFeel").value=h.feel;$("hDir").value=h.dir;
  $("hSize").value=h.size;$("hFoot").value=h.foot?1:0;$("hMemo").value=h.memo||"";
  $("holdEditor").style.display="";$("holdDelete").disabled=false;drawWall();}
@@ -262,15 +262,16 @@ $("holdSave").onclick=()=>{const w=wall(curWallId);if(!w)return;
  if(editHoldId){Object.assign(w.holds.find(h=>h.id===editHoldId),data);}
  else if(pendingPts){const[cx,cy]=centroid(pendingPts);
   w.holds.push(Object.assign({id:uid(),pts:pendingPts,cx,cy},data));}
- pendingPts=null;editHoldId=null;$("holdEditor").style.display="none";save();renderWalls();drawWall();setMode("scroll");};
+ pendingPts=null;editHoldId=null;$("holdEditor").style.display="none";save();renderWalls();drawWall();selectionLocked=false;unlockSelection();};
 $("holdDelete").onclick=()=>{const w=wall(curWallId);
- w.holds=w.holds.filter(h=>h.id!==editHoldId);editHoldId=null;
+ w.holds=w.holds.filter(h=>h.id!==editHoldId);editHoldId=null;selectionLocked=false;unlockSelection();
  $("holdEditor").style.display="none";save();renderWalls();drawWall();};
-$("holdCancel").onclick=()=>{pendingPts=null;editHoldId=null;
- $("holdEditor").style.display="none";drawWall();};
+$("holdCancel").onclick=()=>{pendingPts=null;editHoldId=null;selectionLocked=false;unlockSelection();
+ $("holdEditor").style.display="none";drawWall();
+ $("wallHint").textContent="選択を解除しました。もう一度なぞって囲んでください。";};
 $("holdRedraw").onclick=()=>{if(editHoldId){const w=wall(curWallId);
   w.holds=w.holds.filter(h=>h.id!==editHoldId);editHoldId=null;}
- pendingPts=null;$("holdEditor").style.display="none";setMode("draw");drawWall();
+ pendingPts=null;selectionLocked=false;$("holdEditor").style.display="none";setMode("draw");drawWall();
  $("wallHint").textContent="もう一度なぞって囲んでください。";};
 
 /* ---------- 学習: 動画 + MediaPipe ---------- */
