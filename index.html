@@ -32,7 +32,7 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
  <div class="card" id="wallEditCard" style="display:none"><h2 id="wallEditTitle"></h2>
   <canvas id="wallCanvas" class="stage"></canvas>
   <label>手動登録の方法</label>
-  <div class="row"><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
+  <div class="row"><button id="modeScroll">スクロール</button><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
   <div class="small" id="wallHint">写真の上を指でなぞると、その輪郭のままホールドになります。</div>
   <div id="holdEditor" style="display:none">
    <h2 style="margin-top:14px">ホールドのデータ</h2>
@@ -212,10 +212,13 @@ function detectHolds(){const w=wall(curWallId);if(!w)return;
    if(candidates.length>=120)break;}
   $("wallHint").textContent="感知候補 "+candidates.length+"個。タップで採用できます。";
   drawWall();});}
-function setMode(m){mode=m;["Draw","Circle","Tap"].forEach(k=>
+function setMode(m){mode=m;["Scroll","Draw","Circle","Tap"].forEach(k=>
  $("mode"+k).classList.toggle("on",m===k.toLowerCase()));
- $("wallHint").textContent=m==="draw"?"写真の上を指でなぞると、その輪郭のままホールドになります。":
+ $("wallCanvas").style.touchAction=m==="scroll"?"pan-y":"none";
+ $("wallHint").textContent=m==="scroll"?"写真の上でもページをスクロールできます。囲むときは「なぞって囲む」に切り替えてください。":
+  m==="draw"?"写真の上を指でなぞると、その輪郭のままホールドになります。スクロールしたいときは「スクロール」に切り替えてください。":
   m==="circle"?"写真をタップすると丸いホールドを置きます。":"ホールドをタップすると編集できます。";}
+$("modeScroll").onclick=()=>setMode("scroll");
 $("modeDraw").onclick=()=>setMode("draw");$("modeCircle").onclick=()=>setMode("circle");
 $("modeTap").onclick=()=>setMode("tap");
 
@@ -225,7 +228,7 @@ function posOn(cv,e){const r=cv.getBoundingClientRect();
  return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];}
 function nearestHold(w,p,maxD){let best=null,bd=maxD||0.06;
  w.holds.forEach(h=>{const d=Math.hypot(h.cx-p[0],h.cy-p[1]);if(d<bd){bd=d;best=h;}});return best;}
-$("wallCanvas").addEventListener("pointerdown",e=>{const w=wall(curWallId);if(!w)return;
+$("wallCanvas").addEventListener("pointerdown",e=>{const w=wall(curWallId);if(!w||mode==="scroll")return;
  e.preventDefault();const p=posOn(e.target,e);
  // 候補タップ判定
  let ci=-1,cd=0.07;candidates.forEach((c,i)=>{const d=Math.hypot(c.cx-p[0],c.cy-p[1]);
@@ -259,7 +262,7 @@ $("holdSave").onclick=()=>{const w=wall(curWallId);if(!w)return;
  if(editHoldId){Object.assign(w.holds.find(h=>h.id===editHoldId),data);}
  else if(pendingPts){const[cx,cy]=centroid(pendingPts);
   w.holds.push(Object.assign({id:uid(),pts:pendingPts,cx,cy},data));}
- pendingPts=null;editHoldId=null;$("holdEditor").style.display="none";save();renderWalls();drawWall();};
+ pendingPts=null;editHoldId=null;$("holdEditor").style.display="none";save();renderWalls();drawWall();setMode("scroll");};
 $("holdDelete").onclick=()=>{const w=wall(curWallId);
  w.holds=w.holds.filter(h=>h.id!==editHoldId);editHoldId=null;
  $("holdEditor").style.display="none";save();renderWalls();drawWall();};
