@@ -377,31 +377,32 @@ function generate(){const w=wall($("genWall").value);
   if(aim==="weak"&&h.feel<=2)v+=0.7;
   if(aim==="fun")v+=h.feel*0.35;
   if(h.size==="小")v+=0.25;return v;};
- // スタート: 下すぎない位置（足が床につかない高さ）
- const starts=hands.filter(h=>h.cy>0.5&&h.cy<0.82);
- let cur=(starts.length?starts:hands).sort((a,b)=>score(b)-score(a))[0];
- const seq=[cur];const used=new Set([cur.id]);
+ // スタートは基本いちばん低い位置、ゴールは基本いちばん高い位置
+ const byLow=hands.slice().sort((a,b)=>b.cy-a.cy);
+ const byHigh=hands.slice().sort((a,b)=>a.cy-b.cy);
+ const startPool=byLow.slice(0,Math.max(2,Math.ceil(hands.length*0.2)));
+ const goalPool=byHigh.slice(0,Math.max(2,Math.ceil(hands.length*0.2)));
+ let cur=startPool.sort((a,b)=>(b.cy+score(b)*0.03)-(a.cy+score(a)*0.03))[0];
+ const goal=goalPool.filter(h=>h.id!==cur.id)
+  .sort((a,b)=>((1-a.cy)+score(a)*0.03)-((1-b.cy)+score(b)*0.03))[0];
+ const seq=[cur];const used=new Set([cur.id,goal.id]);
  for(let step=0;step<6;step++){
-  const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy+0.12)
+  if(dist(cur,goal)<=baseReach*1.15&&step>=2)break;
+  const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy+0.05&&h.cy>goal.cy)
    .map(h=>({h,d:dist(cur,h),
-     v:score(h)-Math.abs(dist(cur,h)-targetD)*3+(cur.cy-h.cy)*0.8}))
+     v:score(h)-Math.abs(dist(cur,h)-targetD)*3+(cur.cy-h.cy)*1.2-dist(h,goal)*0.8}))
    .filter(c=>c.d>0.07&&c.d<baseReach*1.15).sort((a,b)=>b.v-a.v);
   if(!cands.length)break;
   const pick=cands[Math.floor(Math.random()*Math.min(3,cands.length))].h;
-  // 1手目はスタートとほぼ同じ高さに寄せる
-  seq.push(pick);used.add(pick.id);cur=pick;
-  if(cur.cy<0.18)break;}
- if(seq.length>=2){ // 1手目の高さ調整: スタートに近い高さの候補があれば差し替え
-  const alt=hands.filter(h=>!used.has(h.id)&&Math.abs(h.cy-seq[0].cy)<0.1&&dist(seq[0],h)>0.07)
-   .sort((a,b)=>score(b)-score(a))[0];
-  if(alt&&Math.abs(seq[1].cy-seq[0].cy)>0.18){used.delete(seq[1].id);seq[1]=alt;used.add(alt.id);}}
+  seq.push(pick);used.add(pick.id);cur=pick;}
+ seq.push(goal);
  const feet=w.holds.filter(h=>h.foot&&!used.has(h.id))
   .sort((a,b)=>b.cy-a.cy).slice(0,4);
  curProblem={id:uid(),wallId:w.id,aim,seq:seq.map(h=>h.id),feet:feet.map(h=>h.id),
   reason:"",created:Date.now()};
  const weakIn=seq.filter(h=>s.weak.includes(h.type)).length;
  curProblem.reason=(s.n<10?"記録が少ないため仮基準（届く距離=画面比30）で生成。":"学習データ（成功最大距離"+(s.maxD*100).toFixed(0)+"）をもとに生成。")
-  +"手数"+seq.length+"、フット"+feet.length+"個指定。"
+  +"手数"+seq.length+"、フット"+feet.length+"個指定。スタートは低い位置、ゴールは高い位置に置きました。"
   +(weakIn?"苦手な保持を"+weakIn+"手含みます。":"")
   +(aim==="reach"?"距離は成功実績の上限付近を狙いました。":aim==="fun"?"保持感の良いホールド中心です。":"");
  drawProblem();$("genReason").textContent=curProblem.reason;}
