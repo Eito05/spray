@@ -213,11 +213,18 @@ function detectHolds(){const w=wall(curWallId);if(!w)return;
    if(candidates.length>=120)break;}
   $("wallHint").textContent="感知候補 "+candidates.length+"個。タップで採用できます。";
   drawWall();});}
-function setMode(m){mode=m;["Scroll","Draw","Circle","Tap"].forEach(k=>
+let selectionLocked=false,zoom=1;
+function applyZoom(){$("wallCanvas").style.width=(zoom*100)+"%";drawWall();}
+$("zoomIn").onclick=()=>{zoom=Math.min(4,zoom*1.4);applyZoom();};
+$("zoomOut").onclick=()=>{zoom=Math.max(1,zoom/1.4);applyZoom();};
+$("zoomReset").onclick=()=>{zoom=1;applyZoom();};
+function lockSelection(){$("wallCanvas").style.touchAction="pan-x pan-y";
+ $("wallHint").textContent="選択を固定しました。自由にスクロールできます。やめるときは「解除」を押してください。";}
+function unlockSelection(){$("wallCanvas").style.touchAction="none";}
+function setMode(m){mode=m;["Draw","Circle","Tap"].forEach(k=>
  $("mode"+k).classList.toggle("on",m===k.toLowerCase()));
- $("wallCanvas").style.touchAction=m==="scroll"?"pan-y":"none";
- $("wallHint").textContent=m==="scroll"?"写真の上でもページをスクロールできます。囲むときは「なぞって囲む」に切り替えてください。":
-  m==="draw"?"写真の上を指でなぞると、その輪郭のままホールドになります。スクロールしたいときは「スクロール」に切り替えてください。":
+ if(!selectionLocked)unlockSelection();
+ $("wallHint").textContent=m==="draw"?"ズームしてから指でなぞって囲んでください。囲み終わると選択が固定され、自由にスクロールできます。":
   m==="circle"?"写真をタップすると丸いホールドを置きます。":"ホールドをタップすると編集できます。";}
 $("modeDraw").onclick=()=>setMode("draw");$("modeCircle").onclick=()=>setMode("circle");
 $("modeTap").onclick=()=>setMode("tap");
