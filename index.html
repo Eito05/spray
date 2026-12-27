@@ -563,8 +563,15 @@ function generate(){const w=wall($("genWall").value);
      const closePenalty=d<minD?(minD-d)*30:0;
      return{h,d,v:score(h)-Math.abs(d-targetD)*6-closePenalty+(cur.cy-h.cy)*1.2-dist(h,goal)*2.5};})
    .filter(c=>c.d>Math.max(0.07,minD*0.7)&&c.d<baseReach*1.15).sort((a,b)=>b.v-a.v);
-  if(!cands.length)break;
-  const pick=cands[Math.floor(Math.random()*Math.min(3,cands.length))].h;
+  let pool=cands;
+  if(!pool.length&&wantMoves){
+   // 手数を守るため、ゴール方向の条件を緩めて探し直す
+   pool=hands.filter(h=>!used.has(h.id)&&h.cy>goal.cy)
+    .map(h=>{const d=dist(cur,h);
+     return{h,d,v:score(h)-Math.abs(d-targetD)*6-dist(h,goal)*2.5};})
+    .filter(c=>c.d>0.05&&c.d<baseReach*1.3).sort((a,b)=>b.v-a.v);}
+  if(!pool.length)break;
+  const pick=pool[Math.floor(Math.random()*Math.min(3,pool.length))].h;
   seq.push(pick);used.add(pick.id);cur=pick;}
  seq.push(goal);
  // 手で使ったホールドも足で使える
