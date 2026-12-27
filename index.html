@@ -517,9 +517,20 @@ function generate(){const w=wall($("genWall").value);
  const gradeProbs=wantGrade?DB.myProblems.filter(m=>m.grade===wantGrade):[];
  const gradeAvgD=gradeProbs.length?gradeProbs.reduce((a,m)=>a+m.avgD,0)/gradeProbs.length:null;
  const gradeFeel=gradeProbs.length?gradeProbs.reduce((a,m)=>a+m.avgFeel,0)/gradeProbs.length:null;
- const baseReach=s.maxD||0.30; // 仮基準
- let targetD=aim==="reach"?baseReach*0.95:aim==="fun"?baseReach*0.6:baseReach*0.8;
+ // 学習から1手の距離感を学ぶ（成功記録＋自分の課題の手間距離）
+ const learnedDs=[];
+ DB.records.filter(r=>r.ok).forEach(r=>learnedDs.push(r.d));
+ DB.myProblems.forEach(m=>{if(m.avgD)learnedDs.push(m.avgD);});
+ const sortedDs=learnedDs.slice().sort((a,b)=>a-b);
+ const pct=q=>sortedDs.length?sortedDs[Math.min(sortedDs.length-1,Math.floor(q*sortedDs.length))]:null;
+ const learnedAvg=learnedDs.length?learnedDs.reduce((a,b)=>a+b,0)/learnedDs.length:null;
+ const learnedMin=pct(0.25),learnedMax=pct(0.9);
+ const baseReach=learnedMax||s.maxD||0.30; // 仮基準
+ let targetD=learnedAvg||(aim==="reach"?baseReach*0.95:aim==="fun"?baseReach*0.6:baseReach*0.8);
+ if(aim==="reach"&&learnedMax)targetD=learnedMax*0.95;
+ if(aim==="fun"&&learnedAvg)targetD=learnedAvg*0.85;
  if(gradeAvgD)targetD=gradeAvgD;
+ const minD=learnedMin?learnedMin*0.85:0.12;
  const hands=w.holds.filter(h=>h.type!=="フット専用");
  const score=h=>{let v=Math.random()*0.4;
   if(aim==="weak"&&s.weak.includes(h.type))v+=2;
@@ -541,9 +552,11 @@ function generate(){const w=wall($("genWall").value);
  for(let step=0;step<maxSteps;step++){
   if(!wantMoves&&dist(cur,goal)<=baseReach*1.15&&step>=2)break;
   const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy+0.05&&h.cy>goal.cy)
-   .map(h=>({h,d:dist(cur,h),
-     v:score(h)-Math.abs(dist(cur,h)-targetD)*3+(cur.cy-h.cy)*1.2-dist(h,goal)*0.8}))
-   .filter(c=>c.d>0.07&&c.d<baseReach*1.15).sort((a,b)=>b.v-a.v);
+   .map(h=>{const d=dist(cur,h);
+     // 近すぎる手は強く避け、学習した距離感に寄せる
+     const closePenalty=d<minD?(minD-d)*30:0;
+     return{h,d,v:score(h)-Math.abs(d-targetD)*6-closePenalty+(cur.cy-h.cy)*1.2-dist(h,goal)*0.8};})
+   .filter(c=>c.d>Math.max(0.07,minD*0.7)&&c.d<baseReach*1.15).sort((a,b)=>b.v-a.v);
   if(!cands.length)break;
   const pick=cands[Math.floor(Math.random()*Math.min(3,cands.length))].h;
   seq.push(pick);used.add(pick.id);cur=pick;}
@@ -559,6 +572,7 @@ function generate(){const w=wall($("genWall").value);
   +(weakIn?"苦手な保持を"+weakIn+"手含みます。":"")
   +(aim==="reach"?"距離は成功実績の上限付近を狙いました。":aim==="fun"?"保持感の良いホールド中心です。":"")
   +(w.angle!==undefined&&w.angle!==null?"壁の傾斜は"+w.angle+"度です。":"")
+  +(learnedDs.length?"1手の距離は学習データ"+learnedDs.length+"件（平均画面比"+(learnedAvg*100).toFixed(0)+"）に寄せ、近すぎる手は避けました。":"距離の学習データがまだないため仮基準です。学習タブで記録すると距離感を覚えます。")
   +(wantGrade?(gradeProbs.length?"グレード要望"+wantGrade+"：登録課題"+gradeProbs.length+"件の平均距離・保持感に寄せました。":"グレード要望"+wantGrade+"の登録課題がまだないため、距離・保持感は仮基準です。学習タブで課題を登録すると精度が上がります。"):"");
  drawProblem();$("genReason").textContent=curProblem.reason;}
 function drawProblem(cv){cv=cv||$("genCanvas");if(!curProblem)return;
