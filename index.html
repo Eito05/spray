@@ -271,7 +271,8 @@ $("holdSave").onclick=()=>{const w=wall(curWallId);if(!w)return;
  if(editHoldId){Object.assign(w.holds.find(h=>h.id===editHoldId),data);}
  else if(pendingPts){const[cx,cy]=centroid(pendingPts);
   w.holds.push(Object.assign({id:uid(),pts:pendingPts,cx,cy},data));}
- pendingPts=null;editHoldId=null;$("holdEditor").style.display="none";save();renderWalls();drawWall();selectionLocked=false;unlockSelection();};
+ pendingPts=null;editHoldId=null;$("holdEditor").style.display="none";save();renderWalls();drawWall();selectionLocked=false;unlockSelection();
+ $("hType").selectedIndex=0;$("hFeel").value="3";$("hDir").selectedIndex=0;$("hSize").value="中";$("hFoot").value="1";$("hMemo").value="";};
 $("holdDelete").onclick=()=>{const w=wall(curWallId);
  w.holds=w.holds.filter(h=>h.id!==editHoldId);editHoldId=null;selectionLocked=false;unlockSelection();
  $("holdEditor").style.display="none";save();renderWalls();drawWall();};
