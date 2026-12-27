@@ -73,6 +73,8 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
 <section id="tab-gen" class="tab">
  <div class="card"><h2>課題を生成</h2>
   <label>壁</label><select id="genWall"></select>
+  <label>手数（スタート含まず、ゴール含む）</label>
+  <select id="genMoves"><option value="0">指定なし</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>
   <label>狙い</label><select id="genAim"><option value="reach">ギリ届く距離</option><option value="weak">苦手保持の克服</option><option value="fun">気持ちよく</option><option value="random">ランダム</option></select>
   <div class="row" style="margin-top:10px"><button id="genBtn" class="primary">生成する</button><button id="genAgain">作り直す</button></div>
   <canvas id="genCanvas" class="stage" style="margin-top:10px"></canvas>
@@ -409,7 +411,7 @@ function renderSummary(){const s=stats();
 /* ---------- 課題生成 ---------- */
 function generate(){const w=wall($("genWall").value);
  if(!w||w.holds.length<6){$("genReason").textContent="ホールドが6個以上ある壁を選んでください（壁タブで登録）。";return;}
- const aim=$("genAim").value,s=stats();
+ const aim=$("genAim").value,s=stats();const wantMoves=+$("genMoves").value;
  const baseReach=s.maxD||0.30; // 仮基準
  const targetD=aim==="reach"?baseReach*0.95:aim==="fun"?baseReach*0.6:baseReach*0.8;
  const hands=w.holds.slice();
@@ -427,8 +429,9 @@ function generate(){const w=wall($("genWall").value);
  const goal=goalPool.filter(h=>h.id!==cur.id)
   .sort((a,b)=>((1-a.cy)+score(a)*0.03)-((1-b.cy)+score(b)*0.03))[0];
  const seq=[cur];const used=new Set([cur.id,goal.id]);
- for(let step=0;step<6;step++){
-  if(dist(cur,goal)<=baseReach*1.15&&step>=2)break;
+ const maxSteps=wantMoves?Math.max(0,wantMoves-1):6;
+ for(let step=0;step<maxSteps;step++){
+  if(!wantMoves&&dist(cur,goal)<=baseReach*1.15&&step>=2)break;
   const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy+0.05&&h.cy>goal.cy)
    .map(h=>({h,d:dist(cur,h),
      v:score(h)-Math.abs(dist(cur,h)-targetD)*3+(cur.cy-h.cy)*1.2-dist(h,goal)*0.8}))
@@ -443,7 +446,7 @@ function generate(){const w=wall($("genWall").value);
   reason:"",created:Date.now()};
  const weakIn=seq.filter(h=>s.weak.includes(h.type)).length;
  curProblem.reason=(s.n<10?"記録が少ないため仮基準（届く距離=画面比30）で生成。":"学習データ（成功最大距離"+(s.maxD*100).toFixed(0)+"）をもとに生成。")
-  +"手数"+seq.length+"、フット"+feet.length+"個指定。スタートは低い位置、ゴールは高い位置に置きました。"
+  +"手数"+(seq.length-1)+"手（スタート含まずゴール含む）、フット"+feet.length+"個指定。スタートは低い位置、ゴールは高い位置に置きました。"
   +(weakIn?"苦手な保持を"+weakIn+"手含みます。":"")
   +(aim==="reach"?"距離は成功実績の上限付近を狙いました。":aim==="fun"?"保持感の良いホールド中心です。":"");
  drawProblem();$("genReason").textContent=curProblem.reason;}
