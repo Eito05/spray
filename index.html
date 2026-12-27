@@ -31,10 +31,6 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
  </div>
  <div class="card" id="wallEditCard" style="display:none"><h2 id="wallEditTitle"></h2>
   <canvas id="wallCanvas" class="stage"></canvas>
-  <div class="note">自動感知は色の違いで候補を囲みます。壁と似た色・影・ボリュームでは誤検出や見落としがあります。候補をタップで採用、長押し相当は「却下モード」でタップ。</div>
-  <label>感知の感度（小さいほど拾う） <span id="sensVal"></span></label>
-  <input id="sens" type="range" min="20" max="120" value="55">
-  <div class="row"><button id="detectBtn" class="primary">ホールドを感知</button><button id="rejectModeBtn">却下モード</button></div>
   <label>手動登録の方法</label>
   <div class="row"><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
   <div class="small" id="wallHint">写真の上を指でなぞると、その輪郭のままホールドになります。</div>
@@ -82,7 +78,13 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
  </div>
 </section>
 
-<section id="tab-summary" class="tab"><div class="card"><h2>サマリー</h2><div id="summaryBody"></div></div></section>
+<section id="tab-summary" class="tab"><div class="card"><h2>サマリー</h2><div id="summaryBody"></div></div>
+ <div class="card"><h2>バックアップ</h2>
+  <div class="small">データはこの端末のブラウザ内に保存されています。ブラウザの履歴・サイトデータを消すと一緒に消えるので、定期的にバックアップファイルを保存してください。読み込むと現在のデータを置き換えて復元します。</div>
+  <div class="row" style="margin-top:10px"><button id="backupBtn" class="primary">バックアップを保存</button></div>
+  <label>バックアップから復元</label><input id="restoreFile" type="file" accept=".json,application/json">
+  <div class="small" id="backupNote"></div>
+ </div></section>
 </main>
 <nav>
  <button data-tab="wall" class="on">壁</button><button data-tab="learn">学習</button><button data-tab="gen">課題生成</button><button data-tab="summary">サマリー</button>
@@ -139,7 +141,7 @@ window.delWall=id=>{if(!confirm("この壁とホールド・記録を消しま�
  DB.problems=DB.problems.filter(p=>p.wallId!==id);save();renderWalls();
  if(curWallId===id)$("wallEditCard").style.display="none";};
 window.openWall=id=>{curWallId=id;candidates=[];$("wallEditCard").style.display="";
- $("wallEditTitle").textContent=wall(id).name;drawWall();detectHolds();};
+ $("wallEditTitle").textContent=wall(id).name;drawWall();};
 
 /* ---------- 描画 ---------- */
 function setupCanvas(cv,w){const dpr=Math.min(2,devicePixelRatio||1);
@@ -210,11 +212,6 @@ function detectHolds(){const w=wall(curWallId);if(!w)return;
    if(candidates.length>=120)break;}
   $("wallHint").textContent="感知候補 "+candidates.length+"個。タップで採用できます。";
   drawWall();});}
-$("detectBtn").onclick=detectHolds;
-$("sens").oninput=()=>{$("sensVal").textContent=$("sens").value;};
-$("sens").onchange=detectHolds;
-$("rejectModeBtn").onclick=()=>{rejectMode=!rejectMode;
- $("rejectModeBtn").classList.toggle("on",rejectMode);};
 function setMode(m){mode=m;["Draw","Circle","Tap"].forEach(k=>
  $("mode"+k).classList.toggle("on",m===k.toLowerCase()));
  $("wallHint").textContent=m==="draw"?"写真の上を指でなぞると、その輪郭のままホールドになります。":
@@ -425,7 +422,40 @@ $("probPng").onclick=()=>{if(!curProblem){alert("先に生成してください�
   const a=document.createElement("a");a.download="spray-problem.png";
   a.href=cv.toDataURL("image/png");a.click();});};
 
-renderWalls();$("sensVal").textContent=$("sens").value;
+renderWalls();
 if(DB.walls.length)openWall(DB.walls[0].id);
+
+/* ---------- バックアップ ---------- */
+$("backupBtn").onclick=()=>{
+ const data={app:"spray",version:1,exportedAt:new Date().toISOString(),db:DB};
+ const blob=new Blob([JSON.stringify(data)],{type:"application/json"});
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);
+ const d=new Date(),pad=n=>String(n).padStart(2,"0");
+ a.download="spray-backup-"+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"-"+pad(d.getHours())+pad(d.getMinutes())+".json";
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+ $("backupNote").textContent="バックアップを保存しました（壁"+DB.walls.length+"件、記録"+DB.records.length+"件、課題"+DB.problems.length+"件）。";
+};
+$("restoreFile").onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ const r=new FileReader();
+ r.onload=()=>{
+  try{
+   const data=JSON.parse(r.result);
+   const db=data&&data.db?data.db:data;
+   if(!db||!Array.isArray(db.walls)||!Array.isArray(db.records)||!Array.isArray(db.problems))throw new Error("形式が違います");
+   if(!confirm("現在のデータを置き換えて復元します。壁"+db.walls.length+"件、記録"+db.records.length+"件、課題"+db.problems.length+"件。よろしいですか？"))return;
+   DB=db;
+   if(!save())return;
+   curWallId=null;candidates=[];editHoldId=null;pendingPts=null;learnFrom=learnTo=null;curProblem=null;
+   $("wallEditCard").style.display="none";
+   renderWalls();renderLearn();renderGenList();renderSummary();
+   $("backupNote").textContent="復元しました（壁"+DB.walls.length+"件、記録"+DB.records.length+"件、課題"+DB.problems.length+"件）。";
+  }catch(err){alert("読み込めませんでした: "+err.message);}
+  e.target.value="";
+ };
+ r.readAsText(f);
+};
 </script>
 </body></html>
