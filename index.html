@@ -83,7 +83,10 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <div class="small">自分で作った課題を、スタートからゴールの順にホールドをタップして登録してください。グレードごとの距離・保持感を学習して、生成時のグレード要望に使います。</div>
   <label>グレード</label><select id="myGrade"><option>8級</option><option>7級</option><option>6級</option><option>5級</option><option>4級</option><option>3級</option><option>2級</option><option>1級</option><option>初段</option><option>二段</option><option>三段</option><option>四段</option><option>五段</option></select>
   <label>結果</label><select id="myOk"><option value="1">完登</option><option value="0">未完登</option></select>
-  <div class="row" style="margin-top:10px"><button id="myProbStart">課題のホールドを選ぶ</button><button id="myProbUndo">1手戻す</button><button id="myProbClear">選び直す</button></div>
+  <label>スタート</label>
+  <div class="row"><button id="myStartSeparate" class="on">セパレートスタート</button><button id="myStartBoth">両手スタート</button></div>
+  <div class="row" style="margin-top:10px"><button id="myProbStart">課題のホールドを選ぶ</button><button id="myFootStart">フット専用ホールドを選ぶ</button></div>
+  <div class="row" style="margin-top:10px"><button id="myProbUndo">1手戻す</button><button id="myProbClear">選び直す</button></div>
   <div class="small" id="myProbHint"></div>
   <div class="row" style="margin-top:10px"><button id="myProbSave" class="primary">課題を登録</button></div>
   <div id="myProbList" class="small"></div>
@@ -128,7 +131,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));return true;}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const FEEL_COLOR={5:"#30d158",4:"#a6e635",3:"#ffd60a",2:"#ff9f0a",1:"#ff453a"};
 let curWallId=null,candidates=[],rejectMode=false,mode="draw",editHoldId=null,pendingPts=null;
-let learnFrom=null,learnTo=null,curProblem=null;let learnFroms=[],fromMode="separate",fromHand="右",toHand="右",editRecId=null;let learnFeet={L:null,R:null},footTarget=null,oneHand="右";let myProbSeq=[],myProbMode=false;let calibTarget=null,calibDraft={};
+let learnFrom=null,learnTo=null,curProblem=null;let learnFroms=[],fromMode="separate",fromHand="右",toHand="右",editRecId=null;let learnFeet={L:null,R:null},footTarget=null,oneHand="右";let myProbSeq=[],myProbMode=false;let myStartMode="separate",myProbFeet=[],myFootMode=false;let calibTarget=null,calibDraft={};
 const wall=id=>DB.walls.find(w=>w.id===id);
 const dist=(a,b)=>Math.hypot(a.cx-b.cx,a.cy-b.cy);
 function distCm(w,a,b){if(!w||!w.calib)return null;
@@ -365,6 +368,8 @@ function renderLearn(){const w=wall($("learnWall").value);const cv=$("learnCanva
   if(learnTo)label(ctx,learnTo.cx,learnTo.cy,cw,ch,"先"+toHand,"#ff7a3c");
   if(learnFeet.L)label(ctx,learnFeet.L.cx,learnFeet.L.cy,cw,ch,"左足","#64d2ff");
   if(learnFeet.R)label(ctx,learnFeet.R.cx,learnFeet.R.cy,cw,ch,"右足","#64d2ff");
+  myProbFeet.forEach(h=>{outline(ctx,h.pts,cw,ch,"#64d2ff",[5,4],3);
+   label(ctx,h.cx,h.cy,cw,ch,"F","#64d2ff");});
   myProbSeq.forEach((h,i,arr)=>{outline(ctx,h.pts,cw,ch,"#bf5af2",[],4);
    label(ctx,h.cx,h.cy,cw,ch,i===0?"S":i===arr.length-1?"G":String(i),"#bf5af2");});});
  const recs=DB.records.filter(r=>r.wallId===(w&&w.id));
@@ -399,22 +404,32 @@ function renderMyProbs(){const el=$("myProbList");if(!el)return;
   `<button class="chip" onclick="delMyProb('${m.id}')">${esc(m.grade)} ${m.seq.length-1}手 ${m.ok?"完登":"未完登"} ✕</button>`).join("");}
 window.delMyProb=id=>{if(!confirm("この課題登録を消しますか？"))return;
  DB.myProblems=DB.myProblems.filter(m=>m.id!==id);save();renderMyProbs();};
-$("myProbStart").onclick=()=>{myProbMode=!myProbMode;
+$("myStartSeparate").onclick=()=>{myStartMode="separate";
+ $("myStartSeparate").classList.add("on");$("myStartBoth").classList.remove("on");};
+$("myStartBoth").onclick=()=>{myStartMode="both";
+ $("myStartBoth").classList.add("on");$("myStartSeparate").classList.remove("on");};
+$("myFootStart").onclick=()=>{myFootMode=!myFootMode;myProbMode=false;
+ $("myFootStart").classList.toggle("on",myFootMode);$("myProbStart").classList.remove("on");
+ $("myProbHint").textContent=myFootMode?"フット専用ホールドをタップしてください（複数可）。":"";};
+$("myProbStart").onclick=()=>{myProbMode=!myProbMode;myFootMode=false;$("myFootStart").classList.remove("on");
  $("myProbStart").classList.toggle("on",myProbMode);
  $("myProbHint").textContent=myProbMode?"スタートからゴールの順にホールドをタップしてください。":"";};
 $("myProbUndo").onclick=()=>{myProbSeq.pop();renderLearn();};
-$("myProbClear").onclick=()=>{myProbSeq=[];renderLearn();};
+$("myProbClear").onclick=()=>{myProbSeq=[];myProbFeet=[];renderLearn();};
 $("myProbSave").onclick=()=>{const w=wall($("learnWall").value);
  if(!w||myProbSeq.length<2){alert("スタートからゴールまで2個以上選んでください。");return;}
  const ds=[];for(let i=1;i<myProbSeq.length;i++)ds.push(dist(myProbSeq[i-1],myProbSeq[i]));
  DB.myProblems.push({id:uid(),wallId:w.id,grade:$("myGrade").value,ok:$("myOk").value==="1",
-  seq:myProbSeq.map(h=>h.id),avgD:ds.reduce((a,b)=>a+b,0)/ds.length,maxD:Math.max(...ds),
+  seq:myProbSeq.map(h=>h.id),startMode:myStartMode,feet:myProbFeet.map(h=>h.id),avgD:ds.reduce((a,b)=>a+b,0)/ds.length,maxD:Math.max(...ds),
   avgFeel:myProbSeq.reduce((a,h)=>a+h.feel,0)/myProbSeq.length,created:Date.now()});
- save();myProbSeq=[];myProbMode=false;$("myProbStart").classList.remove("on");
+ save();myProbSeq=[];myProbFeet=[];myProbMode=false;myFootMode=false;$("myFootStart").classList.remove("on");$("myProbStart").classList.remove("on");
  $("myProbHint").textContent="登録しました。";renderMyProbs();renderLearn();};
 $("learnWall").onchange=()=>learnReset();
 $("learnCanvas").addEventListener("pointerdown",e=>{const w=wall($("learnWall").value);if(!w)return;
  const h=nearestHold(w,posOn(e.target,e),0.09);if(!h)return;
+ if(myFootMode){if(!myProbFeet.some(f=>f.id===h.id))myProbFeet.push(h);
+  $("myProbHint").textContent="フット専用ホールド "+myProbFeet.length+"個選択中。";
+  renderLearn();return;}
  if(myProbMode){myProbSeq.push(h);
   $("myProbHint").textContent=myProbSeq.length+"個選択中（"+(myProbSeq.length-1)+"手）。ゴールまで選んだら「課題を登録」を押してください。";
   renderLearn();return;}
