@@ -49,7 +49,7 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <div class="small" id="wallHint">写真の上を指でなぞると、その輪郭のままホールドになります。</div>
   <div id="holdEditor" style="display:none">
    <h2 style="margin-top:14px">ホールドのデータ</h2>
-   <label>保持の種類</label><select id="hType"><option>ガバ</option><option>カチ</option><option>スローパー</option><option>ピンチ</option><option>ポケット</option><option>アンダー</option><option>サイド</option><option>その他</option></select>
+   <label>保持の種類</label><select id="hType"><option>ガバ</option><option>カチ</option><option>スローパー</option><option>ピンチ</option><option>ポケット</option><option>アンダー</option><option>サイド</option><option>フット専用</option><option>その他</option></select>
    <label>保持感</label><select id="hFeel"><option value="5">5 とても良い</option><option value="4">4 良い</option><option value="3" selected>3 普通</option><option value="2">2 悪い</option><option value="1">1 とても悪い</option></select>
    <label>向き</label><select id="hDir"><option>上</option><option>下</option><option>左</option><option>右</option><option>斜め</option></select>
    <label>大きさ</label><select id="hSize"><option>大</option><option selected>中</option><option>小</option></select>
@@ -520,7 +520,7 @@ function generate(){const w=wall($("genWall").value);
  const baseReach=s.maxD||0.30; // 仮基準
  let targetD=aim==="reach"?baseReach*0.95:aim==="fun"?baseReach*0.6:baseReach*0.8;
  if(gradeAvgD)targetD=gradeAvgD;
- const hands=w.holds.slice();
+ const hands=w.holds.filter(h=>h.type!=="フット専用");
  const score=h=>{let v=Math.random()*0.4;
   if(aim==="weak"&&s.weak.includes(h.type))v+=2;
   if(aim==="weak"&&h.feel<=2)v+=0.7;
@@ -549,7 +549,7 @@ function generate(){const w=wall($("genWall").value);
   seq.push(pick);used.add(pick.id);cur=pick;}
  seq.push(goal);
  // 手で使ったホールドも足で使える
- const feet=w.holds.filter(h=>h.foot)
+ const feet=w.holds.filter(h=>h.foot||h.type==="フット専用")
   .sort((a,b)=>b.cy-a.cy).slice(0,4);
  curProblem={id:uid(),wallId:w.id,aim,seq:seq.map(h=>h.id),feet:feet.map(h=>h.id),
   reason:"",created:Date.now()};
