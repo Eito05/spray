@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>課題自動生成システム spray</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#111;color:#f5f5f5;padding-bottom:76px}
+header{padding:14px 16px 6px}h1{font-size:20px;margin:0}.sub{color:#aaa;font-size:12px;margin-top:4px;line-height:1.5}
+main{padding:10px 14px}.card{background:#1d1d1f;border:1px solid #333;border-radius:14px;padding:14px;margin-bottom:12px}
+button{background:#2c2c2e;color:#fff;border:1px solid #48484a;border-radius:10px;padding:10px 14px;font-size:14px}
+button.primary{background:#ff5a1f;border-color:#ff5a1f;font-weight:700}button.on{background:#0a84ff;border-color:#0a84ff}
+button:disabled{opacity:.4}input,select,textarea{background:#111;color:#fff;border:1px solid #48484a;border-radius:8px;padding:9px;font-size:14px;width:100%}
+label{font-size:12px;color:#aaa;display:block;margin:10px 0 4px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(20,20,20,.97);border-top:1px solid #333;padding:8px 6px calc(8px + env(safe-area-inset-bottom));z-index:50}
+nav button{flex:1;border:none;background:none;color:#999;font-size:13px;padding:10px 2px}nav button.on{color:#ff7a3c;font-weight:700;background:none}
+.tab{display:none}.tab.on{display:block}.wallitem{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #333}
+.wallitem img{width:64px;height:64px;object-fit:cover;border-radius:10px}.grow{flex:1}
+canvas.stage{width:100%;border-radius:12px;background:#000;touch-action:none;display:block}
+.note{font-size:12px;color:#ffb020;line-height:1.6}.small{font-size:12px;color:#aaa;line-height:1.6}
+.chip{display:inline-block;padding:3px 9px;border-radius:99px;background:#2c2c2e;font-size:12px;margin:2px}
+video{width:100%;border-radius:12px;background:#000}.vidwrap{position:relative}.vidwrap canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26px;font-weight:800}
+</style></head><body>
+<header><h1>課題自動生成システム</h1><div class="sub">壁のホールドに保持感を貯めて、動画の動きから距離感を学習して課題を組む。写真・動画は端末内処理のみ、データはこの端末のブラウザに保存。</div></header>
+<main>
+<section id="tab-wall" class="tab on">
+ <div class="card"><h2>壁を登録</h2>
+  <label>壁の名前</label><input id="wallName" placeholder="例: ホームジム スプレー壁">
+  <label>壁の写真</label><input id="wallFile" type="file" accept="image/*">
+  <div class="small">写真は長辺1280pxに縮小して端末内に保存します。</div>
+  <div id="wallList"></div>
+ </div>
+ <div class="card" id="wallEditCard" style="display:none"><h2 id="wallEditTitle"></h2>
+  <canvas id="wallCanvas" class="stage"></canvas>
+  <div class="note">自動感知は色の違いで候補を囲みます。壁と似た色・影・ボリュームでは誤検出や見落としがあります。候補をタップで採用、長押し相当は「却下モード」でタップ。</div>
+  <label>感知の感度（小さいほど拾う） <span id="sensVal"></span></label>
+  <input id="sens" type="range" min="20" max="120" value="55">
+  <div class="row"><button id="detectBtn" class="primary">ホールドを感知</button><button id="rejectModeBtn">却下モード</button></div>
+  <label>手動登録の方法</label>
+  <div class="row"><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
+  <div class="small" id="wallHint">写真の上を指でなぞると、その輪郭のままホールドになります。</div>
+  <div id="holdEditor" style="display:none">
+   <h2 style="margin-top:14px">ホールドのデータ</h2>
+   <label>保持の種類</label><select id="hType"><option>ガバ</option><option>カチ</option><option>スローパー</option><option>ピンチ</option><option>ポケット</option><option>アンダー</option><option>サイド</option><option>その他</option></select>
+   <label>保持感</label><select id="hFeel"><option value="5">5 とても良い</option><option value="4">4 良い</option><option value="3" selected>3 普通</option><option value="2">2 悪い</option><option value="1">1 とても悪い</option></select>
+   <label>向き</label><select id="hDir"><option>上</option><option>下</option><option>左</option><option>右</option><option>斜め</option></select>
+   <label>大きさ</label><select id="hSize"><option>大</option><option selected>中</option><option>小</option></select>
+   <label>フット</label><select id="hFoot"><option value="1">フット可</option><option value="0">フット不可</option></select>
+   <label>メモ</label><input id="hMemo" placeholder="例: 右手で持つと効く">
+   <div class="row" style="margin-top:10px"><button id="holdSave" class="primary">保存</button><button id="holdRedraw">描き直す</button><button id="holdDelete">削除</button><button id="holdCancel">キャンセル</button></div>
+  </div>
+  <div id="holdList" class="small"></div>
+ </div>
+</section>
+
+<section id="tab-learn" class="tab">
+ <div class="card"><h2>動画から学習</h2>
+  <label>壁</label><select id="learnWall"></select>
+  <label>登った動画（端末内処理、送信しません）</label><input id="videoFile" type="file" accept="video/*">
+  <div class="vidwrap"><video id="video" playsinline controls></video><canvas id="poseCanvas"></canvas></div>
+  <div class="row"><button id="playBtn">再生/一時停止</button><button id="backBtn">−1コマ</button><button id="fwdBtn">+1コマ</button></div>
+  <div class="small" id="poseNote">骨格推定（MediaPipe）は動画を選ぶと読み込みます。失敗しても骨格なしで記録できます。</div>
+ </div>
+ <div class="card"><h2>動きを記録</h2>
+  <canvas id="learnCanvas" class="stage"></canvas>
+  <div class="small" id="learnHint">移動元のホールドをタップしてください。</div>
+  <label>結果</label><select id="recOk"><option value="1">成功</option><option value="0">失敗</option></select>
+  <label>動きの種類</label><select id="recMove"><option>静的</option><option>デッド</option><option>ランジ</option><option>ダイノ</option><option>コーディネーション</option><option>その他</option></select>
+  <div class="row" style="margin-top:10px"><button id="recSave" class="primary">記録する</button><button id="recClear">選び直す</button></div>
+  <div id="recList" class="small"></div>
+ </div>
+</section>
+
+<section id="tab-gen" class="tab">
+ <div class="card"><h2>課題を生成</h2>
+  <label>壁</label><select id="genWall"></select>
+  <label>狙い</label><select id="genAim"><option value="reach">ギリ届く距離</option><option value="weak">苦手保持の克服</option><option value="fun">気持ちよく</option><option value="random">ランダム</option></select>
+  <div class="row" style="margin-top:10px"><button id="genBtn" class="primary">生成する</button><button id="genAgain">作り直す</button></div>
+  <canvas id="genCanvas" class="stage" style="margin-top:10px"></canvas>
+  <div class="small" id="genReason"></div>
+  <div class="row" style="margin-top:10px"><button id="probSave">課題を保存</button><button id="probPng">PNG書き出し</button></div>
+  <div id="probList" class="small"></div>
+ </div>
+</section>
+
+<section id="tab-summary" class="tab"><div class="card"><h2>サマリー</h2><div id="summaryBody"></div></div></section>
+</main>
+<nav>
+ <button data-tab="wall" class="on">壁</button><button data-tab="learn">学習</button><button data-tab="gen">課題生成</button><button data-tab="summary">サマリー</button>
+</nav>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const KEY="spray_v1";
+let DB={walls:[],records:[],problems:[]};
+try{const r=localStorage.getItem(KEY);if(r)DB=JSON.parse(r);}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));return true;}
+ catch(e){alert("保存に失敗しました。端末の保存容量が足りない可能性があります。壁写真を減らしてください。");return false;}}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const FEEL_COLOR={5:"#30d158",4:"#a6e635",3:"#ffd60a",2:"#ff9f0a",1:"#ff453a"};
+let curWallId=null,candidates=[],rejectMode=false,mode="draw",editHoldId=null,pendingPts=null;
+let learnFrom=null,learnTo=null,curProblem=null;
+const wall=id=>DB.walls.find(w=>w.id===id);
+const dist=(a,b)=>Math.hypot(a.cx-b.cx,a.cy-b.cy);
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+ document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tab-"+b.dataset.tab));
+ if(b.dataset.tab==="summary")renderSummary();
+ if(b.dataset.tab==="learn")renderLearn();
+ if(b.dataset.tab==="gen")renderGenList();
+});
+
+/* ---------- 壁登録 ---------- */
+$("wallFile").onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ const img=new Image();const url=URL.createObjectURL(f);
+ img.onload=()=>{
+  const sc=Math.min(1,1280/Math.max(img.width,img.height));
+  const c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  const w={id:uid(),name:$("wallName").value.trim()||"壁"+(DB.walls.length+1),
+    img:c.toDataURL("image/jpeg",0.82),w:c.width,h:c.height,holds:[]};
+  DB.walls.push(w);if(!save())DB.walls.pop();
+  URL.revokeObjectURL(url);renderWalls();openWall(w.id);
+ };
+ img.src=url;e.target.value="";
+};
+function renderWalls(){
+ $("wallList").innerHTML=DB.walls.length?DB.walls.map(w=>
+  `<div class="wallitem"><img src="${w.img}"><div class="grow"><b>${esc(w.name)}</b><div class="small">ホールド ${w.holds.length}個</div></div>
+   <button onclick="openWall('${w.id}')">開く</button><button onclick="delWall('${w.id}')">削除</button></div>`).join("")
+  :'<div class="small">まだ壁がありません。まず壁の写真を1枚登録してください。</div>';
+ const opts=DB.walls.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join("");
+ $("learnWall").innerHTML=opts;$("genWall").innerHTML=opts;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+window.delWall=id=>{if(!confirm("この壁とホールド・記録を消しますか？"))return;
+ DB.walls=DB.walls.filter(w=>w.id!==id);DB.records=DB.records.filter(r=>r.wallId!==id);
+ DB.problems=DB.problems.filter(p=>p.wallId!==id);save();renderWalls();
+ if(curWallId===id)$("wallEditCard").style.display="none";};
+window.openWall=id=>{curWallId=id;candidates=[];$("wallEditCard").style.display="";
+ $("wallEditTitle").textContent=wall(id).name;drawWall();detectHolds();};
+
+/* ---------- 描画 ---------- */
+function setupCanvas(cv,w){const dpr=Math.min(2,devicePixelRatio||1);
+ const cw=cv.clientWidth||360,ch=cw*w.h/w.w;
+ cv.width=cw*dpr;cv.height=ch*dpr;cv.style.height=ch+"px";
+ const ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);return{ctx,cw,ch};}
+const imgCache={};
+function getImg(w,cb){if(imgCache[w.id])return cb(imgCache[w.id]);
+ const i=new Image();i.onload=()=>{imgCache[w.id]=i;cb(i);};i.src=w.img;}
+function outline(ctx,pts,cw,ch,color,dash,width){
+ if(!pts||pts.length<2)return;ctx.save();ctx.strokeStyle=color;ctx.lineWidth=width||3;
+ ctx.setLineDash(dash||[]);ctx.shadowColor="rgba(0,0,0,.7)";ctx.shadowBlur=3;
+ ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0]*cw,p[1]*ch):ctx.moveTo(p[0]*cw,p[1]*ch));
+ ctx.closePath();ctx.stroke();ctx.restore();}
+function label(ctx,x,y,cw,ch,text,color){ctx.save();ctx.fillStyle=color||"#fff";
+ ctx.strokeStyle="#000";ctx.lineWidth=3;ctx.font="bold 15px sans-serif";ctx.textAlign="center";
+ ctx.strokeText(text,x*cw,y*ch);ctx.fillText(text,x*cw,y*ch);ctx.restore();}
+function drawWall(){const w=wall(curWallId);if(!w)return;const cv=$("wallCanvas");
+ getImg(w,img=>{const{ctx,cw,ch}=setupCanvas(cv,w);ctx.drawImage(img,0,0,cw,ch);
+  candidates.forEach(c=>outline(ctx,c.pts,cw,ch,"#ffffff",[6,5],2.5));
+  w.holds.forEach(h=>{outline(ctx,h.pts,cw,ch,FEEL_COLOR[h.feel]||"#fff",[],3);
+   label(ctx,h.cx,h.cy,cw,ch,h.type,FEEL_COLOR[h.feel]);});
+  if(pendingPts)outline(ctx,pendingPts,cw,ch,"#0a84ff",[],3);
+  $("holdList").innerHTML="登録済みホールド: "+w.holds.length+"個 "+
+   w.holds.map(h=>`<span class="chip">${esc(h.type)} 保持感${h.feel}${h.foot?" F可":""}</span>`).join("");
+ });}
+
+/* ---------- 自動感知: 色の連結成分 ---------- */
+function convexHull(pts){pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+ const lo=[],hi=[];
+ for(const p of pts){while(lo.length>=2&&cross(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p);}
+ for(let i=pts.length-1;i>=0;i--){const p=pts[i];
+  while(hi.length>=2&&cross(hi[hi.length-2],hi[hi.length-1],p)<=0)hi.pop();hi.push(p);}
+ return lo.slice(0,-1).concat(hi.slice(0,-1));}
+function detectHolds(){const w=wall(curWallId);if(!w)return;
+ getImg(w,img=>{
+  const W=220,H=Math.max(60,Math.round(220*w.h/w.w));
+  const c=document.createElement("canvas");c.width=W;c.height=H;
+  const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,W,H);
+  const d=ctx.getImageData(0,0,W,H).data;
+  // 壁色の推定: 最頻の粗い色
+  const buckets={};for(let i=0;i<d.length;i+=16){const k=(d[i]>>5)+","+(d[i+1]>>5)+","+(d[i+2]>>5);
+   buckets[k]=(buckets[k]||0)+1;}
+  const top=Object.entries(buckets).sort((a,b)=>b[1]-a[1])[0][0].split(",").map(v=>v*32+16);
+  const th=+$("sens").value;$("sensVal").textContent=th;
+  const mask=new Uint8Array(W*H);
+  for(let p=0;p<W*H;p++){const i=p*4,r=d[i],g=d[i+1],b=d[i+2];
+   const mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx? (mx-mn)/mx:0;
+   const diff=Math.hypot(r-top[0],g-top[1],b-top[2]);
+   if(diff>th&&(sat>0.18||diff>th*1.8))mask[p]=1;}
+  const seen=new Uint8Array(W*H);candidates=[];
+  for(let p=0;p<W*H;p++){if(!mask[p]||seen[p])continue;
+   const q=[p];seen[p]=1;const pts=[];let minx=W,maxx=0,miny=H,maxy=0;
+   while(q.length){const cur=q.pop(),x=cur%W,y=(cur/W)|0;pts.push([x,y]);
+    minx=Math.min(minx,x);maxx=Math.max(maxx,x);miny=Math.min(miny,y);maxy=Math.max(maxy,y);
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{const nx=x+dx,ny=y+dy;
+     if(nx<0||ny<0||nx>=W||ny>=H)return;const np=ny*W+nx;
+     if(mask[np]&&!seen[np]){seen[np]=1;q.push(np);}});}
+   const area=pts.length,bw=maxx-minx+1,bh=maxy-miny+1;
+   if(area<25||area>W*H*0.08||bw>W*0.45||bh>H*0.45)continue;
+   const sampled=pts.filter((_,i)=>i%Math.max(1,(pts.length/300)|0)===0)
+     .map(([x,y])=>[x/W,y/H]);
+   const hull=convexHull(sampled);if(hull.length<3)continue;
+   const cx=hull.reduce((s,p)=>s+p[0],0)/hull.length,cy=hull.reduce((s,p)=>s+p[1],0)/hull.length;
+   if(w.holds.some(h=>Math.hypot(h.cx-cx,h.cy-cy)<0.03))continue;
+   candidates.push({pts:hull,cx,cy});
+   if(candidates.length>=120)break;}
+  $("wallHint").textContent="感知候補 "+candidates.length+"個。タップで採用できます。";
+  drawWall();});}
+$("detectBtn").onclick=detectHolds;
+$("sens").oninput=()=>{$("sensVal").textContent=$("sens").value;};
+$("sens").onchange=detectHolds;
+$("rejectModeBtn").onclick=()=>{rejectMode=!rejectMode;
+ $("rejectModeBtn").classList.toggle("on",rejectMode);};
+function setMode(m){mode=m;["Draw","Circle","Tap"].forEach(k=>
+ $("mode"+k).classList.toggle("on",m===k.toLowerCase()));
+ $("wallHint").textContent=m==="draw"?"写真の上を指でなぞると、その輪郭のままホールドになります。":
+  m==="circle"?"写真をタップすると丸いホールドを置きます。":"ホールドをタップすると編集できます。";}
+$("modeDraw").onclick=()=>setMode("draw");$("modeCircle").onclick=()=>setMode("circle");
+$("modeTap").onclick=()=>setMode("tap");
+
+/* ---------- ポインタ操作: フリーハンド輪郭 ---------- */
+let drawing=null;
+function posOn(cv,e){const r=cv.getBoundingClientRect();
+ return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];}
+function nearestHold(w,p,maxD){let best=null,bd=maxD||0.06;
+ w.holds.forEach(h=>{const d=Math.hypot(h.cx-p[0],h.cy-p[1]);if(d<bd){bd=d;best=h;}});return best;}
+$("wallCanvas").addEventListener("pointerdown",e=>{const w=wall(curWallId);if(!w)return;
+ e.preventDefault();const p=posOn(e.target,e);
+ // 候補タップ判定
+ let ci=-1,cd=0.07;candidates.forEach((c,i)=>{const d=Math.hypot(c.cx-p[0],c.cy-p[1]);
+  if(d<cd){cd=d;ci=i;}});
+ if(ci>=0&&mode!=="draw"){const c=candidates[ci];
+  if(rejectMode){candidates.splice(ci,1);drawWall();return;}
+  candidates.splice(ci,1);startNewHold(c.pts);return;}
+ if(mode==="draw"){drawing=[p];pendingPts=drawing;}
+ else if(mode==="circle"){const pts=[];for(let i=0;i<20;i++){const a=i/20*Math.PI*2;
+   pts.push([p[0]+Math.cos(a)*0.045,p[1]+Math.sin(a)*0.045*w.w/w.h]);}startNewHold(pts);}
+ else{const h=nearestHold(w,p);if(h)openEditor(h);}
+});
+$("wallCanvas").addEventListener("pointermove",e=>{if(!drawing)return;e.preventDefault();
+ const p=posOn(e.target,e),last=drawing[drawing.length-1];
+ if(Math.hypot(p[0]-last[0],p[1]-last[1])>0.004){drawing.push(p);pendingPts=drawing;drawWall();}});
+$("wallCanvas").addEventListener("pointerup",e=>{if(!drawing)return;
+ const pts=drawing;drawing=null;
+ if(pts.length<5){pendingPts=null;drawWall();return;}
+ startNewHold(pts);});
+function centroid(pts){return[pts.reduce((s,p)=>s+p[0],0)/pts.length,
+ pts.reduce((s,p)=>s+p[1],0)/pts.length];}
+function startNewHold(pts){pendingPts=pts;editHoldId=null;
+ $("holdEditor").style.display="";$("holdDelete").disabled=true;drawWall();}
+function openEditor(h){editHoldId=h.id;pendingPts=null;
+ $("hType").value=h.type;$("hFeel").value=h.feel;$("hDir").value=h.dir;
+ $("hSize").value=h.size;$("hFoot").value=h.foot?1:0;$("hMemo").value=h.memo||"";
+ $("holdEditor").style.display="";$("holdDelete").disabled=false;drawWall();}
+$("holdSave").onclick=()=>{const w=wall(curWallId);if(!w)return;
+ const data={type:$("hType").value,feel:+$("hFeel").value,dir:$("hDir").value,
+  size:$("hSize").value,foot:$("hFoot").value==="1",memo:$("hMemo").value.trim()};
+ if(editHoldId){Object.assign(w.holds.find(h=>h.id===editHoldId),data);}
+ else if(pendingPts){const[cx,cy]=centroid(pendingPts);
+  w.holds.push(Object.assign({id:uid(),pts:pendingPts,cx,cy},data));}
+ pendingPts=null;editHoldId=null;$("holdEditor").style.display="none";save();renderWalls();drawWall();};
+$("holdDelete").onclick=()=>{const w=wall(curWallId);
+ w.holds=w.holds.filter(h=>h.id!==editHoldId);editHoldId=null;
+ $("holdEditor").style.display="none";save();renderWalls();drawWall();};
+$("holdCancel").onclick=()=>{pendingPts=null;editHoldId=null;
+ $("holdEditor").style.display="none";drawWall();};
+$("holdRedraw").onclick=()=>{if(editHoldId){const w=wall(curWallId);
+  w.holds=w.holds.filter(h=>h.id!==editHoldId);editHoldId=null;}
+ pendingPts=null;$("holdEditor").style.display="none";setMode("draw");drawWall();
+ $("wallHint").textContent="もう一度なぞって囲んでください。";};
+
+/* ---------- 学習: 動画 + MediaPipe ---------- */
+let poseLandmarker=null,poseLoading=false;
+async function initPose(){
+ if(poseLandmarker||poseLoading)return;poseLoading=true;
+ try{
+  const vision=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  const fileset=await vision.FilesetResolver.forVisionTasks(
+   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  poseLandmarker=await vision.PoseLandmarker.createFromOptions(fileset,{
+   baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:"GPU"},
+   runningMode:"VIDEO",numPoses:1});
+  $("poseNote").textContent="骨格推定が使えます。手首に印が出ます（動画は端末内処理のみ）。";
+ }catch(e){$("poseNote").textContent="骨格推定を読み込めませんでした。骨格なしで記録できます。";}
+ poseLoading=false;}
+$("videoFile").onchange=e=>{const f=e.target.files[0];if(!f)return;
+ $("video").src=URL.createObjectURL(f);initPose();};
+$("playBtn").onclick=()=>{const v=$("video");v.paused?v.play():v.pause();};
+$("backBtn").onclick=()=>{$("video").currentTime=Math.max(0,$("video").currentTime-1/30);};
+$("fwdBtn").onclick=()=>{$("video").currentTime+=1/30;};
+function poseLoop(){const v=$("video"),cv=$("poseCanvas");
+ if(poseLandmarker&&v.readyState>=2&&v.videoWidth){
+  try{const res=poseLandmarker.detectForVideo(v,performance.now());
+   cv.width=v.clientWidth;cv.height=v.clientHeight;
+   const ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);
+   if(res.landmarks&&res.landmarks[0]){[15,16].forEach(i=>{const p=res.landmarks[0][i];
+     ctx.fillStyle="#ff5a1f";ctx.beginPath();
+     ctx.arc(p.x*cv.width,p.y*cv.height,7,0,7);ctx.fill();});}
+  }catch(e){}}
+ requestAnimationFrame(poseLoop);}
+requestAnimationFrame(poseLoop);
+
+function renderLearn(){const w=wall($("learnWall").value);const cv=$("learnCanvas");
+ if(!w){$("learnHint").textContent="先に壁タブで壁を登録してください。";return;}
+ getImg(w,img=>{const{ctx,cw,ch}=setupCanvas(cv,w);ctx.drawImage(img,0,0,cw,ch);
+  w.holds.forEach(h=>{const sel=(learnFrom&&h.id===learnFrom.id)||(learnTo&&h.id===learnTo.id);
+   outline(ctx,h.pts,cw,ch,sel?"#0a84ff":FEEL_COLOR[h.feel],[],sel?4:2.5);});
+  if(learnFrom)label(ctx,learnFrom.cx,learnFrom.cy,cw,ch,"元","#0a84ff");
+  if(learnTo)label(ctx,learnTo.cx,learnTo.cy,cw,ch,"先","#0a84ff");});
+ const recs=DB.records.filter(r=>r.wallId===(w&&w.id));
+ $("recList").innerHTML="記録 "+recs.length+"件<br>"+recs.slice(-8).reverse().map(r=>
+  `<span class="chip">${r.ok?"成功":"失敗"} ${esc(r.move)} 距離${(r.d*100).toFixed(0)}</span>`).join("");}
+$("learnWall").onchange=()=>{learnFrom=learnTo=null;renderLearn();};
+$("learnCanvas").addEventListener("pointerdown",e=>{const w=wall($("learnWall").value);if(!w)return;
+ const h=nearestHold(w,posOn(e.target,e),0.09);if(!h)return;
+ if(!learnFrom){learnFrom=h;$("learnHint").textContent="移動先のホールドをタップしてください。";}
+ else if(!learnTo&&h.id!==learnFrom.id){learnTo=h;
+  $("learnHint").textContent="結果と動きを選んで記録してください。距離は画面比"+(dist(learnFrom,learnTo)*100).toFixed(0)+"です。";}
+ renderLearn();});
+$("recClear").onclick=()=>{learnFrom=learnTo=null;
+ $("learnHint").textContent="移動元のホールドをタップしてください。";renderLearn();};
+$("recSave").onclick=()=>{const w=wall($("learnWall").value);
+ if(!w||!learnFrom||!learnTo){alert("移動元と移動先を選んでください。");return;}
+ DB.records.push({id:uid(),wallId:w.id,from:learnFrom.id,to:learnTo.id,
+  fromType:learnFrom.type,toType:learnTo.type,toFeel:learnTo.feel,
+  ok:$("recOk").value==="1",move:$("recMove").value,d:dist(learnFrom,learnTo),
+  dy:learnFrom.cy-learnTo.cy,t:$("video").currentTime||0});
+ save();learnFrom=learnTo=null;$("learnHint").textContent="記録しました。次の移動元をタップしてください。";
+ renderLearn();};
+
+/* ---------- 学習サマリー計算 ---------- */
+function stats(){const ok=DB.records.filter(r=>r.ok),ng=DB.records.filter(r=>!r.ok);
+ const ds=ok.map(r=>r.d);
+ const byType={};DB.records.forEach(r=>{byType[r.toType]=byType[r.toType]||{ok:0,n:0};
+  byType[r.toType].n++;if(r.ok)byType[r.toType].ok++;});
+ const weak=Object.entries(byType).filter(([,v])=>v.n>=3&&v.ok/v.n<0.5).map(([k])=>k);
+ return{n:DB.records.length,ok:ok.length,ng:ng.length,
+  maxD:ds.length?Math.max(...ds):null,avgD:ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null,
+  byType,weak};}
+function renderSummary(){const s=stats();
+ const need=Math.max(0,10-s.n);
+ $("summaryBody").innerHTML=`
+  <div class="row"><div><div class="stat">${s.n}</div><div class="small">記録（成功${s.ok}/失敗${s.ng}）</div></div>
+  <div><div class="stat">${s.maxD?(s.maxD*100).toFixed(0):"—"}</div><div class="small">成功した最大距離（画面比）</div></div>
+  <div><div class="stat">${s.avgD?(s.avgD*100).toFixed(0):"—"}</div><div class="small">成功距離の平均</div></div></div>
+  ${need?`<div class="note">傾向が見えるまであと${need}件ほど記録がほしいところです。それまでは仮基準で課題を生成します。</div>`:""}
+  <h2 style="margin-top:14px">保持別の成功率（移動先）</h2>
+  ${Object.keys(s.byType).length?Object.entries(s.byType).map(([k,v])=>
+   `<div>${esc(k)}: ${v.ok}/${v.n}（${Math.round(v.ok/v.n*100)}%）${s.weak.includes(k)?" ← 苦手判定":""}</div>`).join("")
+   :'<div class="small">まだ記録がありません。学習タブで動きを記録してください。</div>'}
+  <div class="small" style="margin-top:10px">壁 ${DB.walls.length}面 / ホールド合計 ${DB.walls.reduce((a,w)=>a+w.holds.length,0)}個 / 保存課題 ${DB.problems.length}件</div>`;}
+
+/* ---------- 課題生成 ---------- */
+function generate(){const w=wall($("genWall").value);
+ if(!w||w.holds.length<6){$("genReason").textContent="ホールドが6個以上ある壁を選んでください（壁タブで登録）。";return;}
+ const aim=$("genAim").value,s=stats();
+ const baseReach=s.maxD||0.30; // 仮基準
+ const targetD=aim==="reach"?baseReach*0.95:aim==="fun"?baseReach*0.6:baseReach*0.8;
+ const hands=w.holds.slice();
+ const score=h=>{let v=Math.random()*0.4;
+  if(aim==="weak"&&s.weak.includes(h.type))v+=2;
+  if(aim==="weak"&&h.feel<=2)v+=0.7;
+  if(aim==="fun")v+=h.feel*0.35;
+  if(h.size==="小")v+=0.25;return v;};
+ // スタート: 下すぎない位置（足が床につかない高さ）
+ const starts=hands.filter(h=>h.cy>0.5&&h.cy<0.82);
+ let cur=(starts.length?starts:hands).sort((a,b)=>score(b)-score(a))[0];
+ const seq=[cur];const used=new Set([cur.id]);
+ for(let step=0;step<6;step++){
+  const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy+0.12)
+   .map(h=>({h,d:dist(cur,h),
+     v:score(h)-Math.abs(dist(cur,h)-targetD)*3+(cur.cy-h.cy)*0.8}))
+   .filter(c=>c.d>0.07&&c.d<baseReach*1.15).sort((a,b)=>b.v-a.v);
+  if(!cands.length)break;
+  const pick=cands[Math.floor(Math.random()*Math.min(3,cands.length))].h;
+  // 1手目はスタートとほぼ同じ高さに寄せる
+  seq.push(pick);used.add(pick.id);cur=pick;
+  if(cur.cy<0.18)break;}
+ if(seq.length>=2){ // 1手目の高さ調整: スタートに近い高さの候補があれば差し替え
+  const alt=hands.filter(h=>!used.has(h.id)&&Math.abs(h.cy-seq[0].cy)<0.1&&dist(seq[0],h)>0.07)
+   .sort((a,b)=>score(b)-score(a))[0];
+  if(alt&&Math.abs(seq[1].cy-seq[0].cy)>0.18){used.delete(seq[1].id);seq[1]=alt;used.add(alt.id);}}
+ const feet=w.holds.filter(h=>h.foot&&!used.has(h.id))
+  .sort((a,b)=>b.cy-a.cy).slice(0,4);
+ curProblem={id:uid(),wallId:w.id,aim,seq:seq.map(h=>h.id),feet:feet.map(h=>h.id),
+  reason:"",created:Date.now()};
+ const weakIn=seq.filter(h=>s.weak.includes(h.type)).length;
+ curProblem.reason=(s.n<10?"記録が少ないため仮基準（届く距離=画面比30）で生成。":"学習データ（成功最大距離"+(s.maxD*100).toFixed(0)+"）をもとに生成。")
+  +"手数"+seq.length+"、フット"+feet.length+"個指定。"
+  +(weakIn?"苦手な保持を"+weakIn+"手含みます。":"")
+  +(aim==="reach"?"距離は成功実績の上限付近を狙いました。":aim==="fun"?"保持感の良いホールド中心です。":"");
+ drawProblem();$("genReason").textContent=curProblem.reason;}
+function drawProblem(cv){cv=cv||$("genCanvas");if(!curProblem)return;
+ const w=wall(curProblem.wallId);if(!w)return;
+ getImg(w,img=>{const{ctx,cw,ch}=setupCanvas(cv,w);ctx.drawImage(img,0,0,cw,ch);
+  const byId=id=>w.holds.find(h=>h.id===id);
+  curProblem.feet.map(byId).filter(Boolean).forEach(h=>{
+   outline(ctx,h.pts,cw,ch,"#64d2ff",[5,4],2.5);label(ctx,h.cx,h.cy,cw,ch,"F","#64d2ff");});
+  curProblem.seq.map(byId).filter(Boolean).forEach((h,i,arr)=>{
+   outline(ctx,h.pts,cw,ch,"#ffffff",[],4);
+   outline(ctx,h.pts,cw,ch,FEEL_COLOR[h.feel],[],2);
+   label(ctx,h.cx,h.cy,cw,ch,i===0?"S":i===arr.length-1?"G":String(i),"#fff");});});}
+$("genBtn").onclick=generate;$("genAgain").onclick=generate;
+$("probSave").onclick=()=>{if(!curProblem){alert("先に生成してください。");return;}
+ DB.problems.push(JSON.parse(JSON.stringify(curProblem)));save();renderGenList();
+ $("genReason").textContent="保存しました。"+curProblem.reason;};
+function renderGenList(){$("probList").innerHTML="保存済み課題 "+DB.problems.length+"件 "+
+ DB.problems.slice(-6).reverse().map(p=>`<span class="chip">${esc((wall(p.wallId)||{}).name||"壁")} ${p.seq.length}手</span>`).join("");}
+$("probPng").onclick=()=>{if(!curProblem){alert("先に生成してください。");return;}
+ const w=wall(curProblem.wallId);getImg(w,img=>{
+  const cv=document.createElement("canvas");cv.width=w.w;cv.height=w.h;
+  const ctx=cv.getContext("2d");ctx.drawImage(img,0,0,w.w,w.h);
+  const byId=id=>w.holds.find(h=>h.id===id);
+  const draw=(h,text,color)=>{outline(ctx,h.pts,w.w,w.h,color,[],Math.max(3,w.w/300));
+   ctx.save();ctx.font="bold "+Math.round(w.w/28)+"px sans-serif";ctx.textAlign="center";
+   ctx.strokeStyle="#000";ctx.lineWidth=5;ctx.fillStyle="#fff";
+   ctx.strokeText(text,h.cx*w.w,h.cy*w.h);ctx.fillText(text,h.cx*w.w,h.cy*w.h);ctx.restore();};
+  curProblem.feet.map(byId).filter(Boolean).forEach(h=>draw(h,"F","#64d2ff"));
+  curProblem.seq.map(byId).filter(Boolean).forEach((h,i,arr)=>
+   draw(h,i===0?"S":i===arr.length-1?"G":String(i),FEEL_COLOR[h.feel]));
+  const a=document.createElement("a");a.download="spray-problem.png";
+  a.href=cv.toDataURL("image/png");a.click();});};
+
+renderWalls();$("sensVal").textContent=$("sens").value;
+if(DB.walls.length)openWall(DB.walls[0].id);
+</script>
+</body></html>
