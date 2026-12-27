@@ -55,9 +55,13 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <label>壁</label><select id="learnWall"></select>
   <canvas id="learnCanvas" class="stage"></canvas>
   <label>元の持ち方</label>
-  <div class="row"><button id="fromSeparate" class="on">セパレート（左右別ホールド）</button><button id="fromBoth">両手（同じホールド）</button></div>
+  <div class="row"><button id="fromSeparate" class="on">セパレート</button><button id="fromBoth">両手（マッチ）</button><button id="fromOne">ワンハンド</button></div>
+  <label id="oneHandLabel" style="display:none">ワンハンドの手</label>
+  <div class="row" id="oneHandRow" style="display:none"><button id="oneHandL">左手</button><button id="oneHandR" class="on">右手</button></div>
   <label>先の手</label>
   <div class="row"><button id="toHandL">左手</button><button id="toHandR" class="on">右手</button></div>
+  <label>フットホールド（任意）</label>
+  <div class="row"><button id="footLBtn">左足を選ぶ</button><button id="footRBtn">右足を選ぶ</button><button id="footClear">足なしに戻す</button></div>
   <div class="small" id="learnHint">移動元のホールドをタップしてください。</div>
   <label>結果</label><select id="recOk"><option value="1">成功</option><option value="0">失敗</option></select>
   <label>動きの種類</label><select id="recMove"><option>静的</option><option>デッド</option><option>ランジ</option><option>ダイノ</option><option>コーディネーション</option><option>その他</option></select>
@@ -100,7 +104,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));return true;}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const FEEL_COLOR={5:"#30d158",4:"#a6e635",3:"#ffd60a",2:"#ff9f0a",1:"#ff453a"};
 let curWallId=null,candidates=[],rejectMode=false,mode="draw",editHoldId=null,pendingPts=null;
-let learnFrom=null,learnTo=null,curProblem=null;let learnFroms=[],fromMode="separate",fromHand="右",toHand="右",editRecId=null;
+let learnFrom=null,learnTo=null,curProblem=null;let learnFroms=[],fromMode="separate",fromHand="右",toHand="右",editRecId=null;let learnFeet={L:null,R:null},footTarget=null,oneHand="右";
 const wall=id=>DB.walls.find(w=>w.id===id);
 const dist=(a,b)=>Math.hypot(a.cx-b.cx,a.cy-b.cy);
 
@@ -296,28 +300,47 @@ $("holdRedraw").onclick=()=>{if(editHoldId){const w=wall(curWallId);
 function renderLearn(){const w=wall($("learnWall").value);const cv=$("learnCanvas");
  if(!w){$("learnHint").textContent="先に壁タブで壁を登録してください。";return;}
  getImg(w,img=>{const{ctx,cw,ch}=setupCanvas(cv,w);ctx.drawImage(img,0,0,cw,ch);
-  w.holds.forEach(h=>{const sel=learnFroms.some(f=>f.id===h.id)||(learnTo&&h.id===learnTo.id);
+  w.holds.forEach(h=>{const sel=learnFroms.some(f=>f.id===h.id)||(learnTo&&h.id===learnTo.id)||(learnFeet.L&&h.id===learnFeet.L.id)||(learnFeet.R&&h.id===learnFeet.R.id);
    outline(ctx,h.pts,cw,ch,sel?"#0a84ff":FEEL_COLOR[h.feel],[],sel?4:2.5);});
-  learnFroms.forEach((f,i)=>label(ctx,f.cx,f.cy,cw,ch,fromMode==="both"?"元両手":"元"+(i===0?"左":"右"),"#0a84ff"));
-  if(learnTo)label(ctx,learnTo.cx,learnTo.cy,cw,ch,"先"+toHand,"#ff7a3c");});
+  learnFroms.forEach((f,i)=>label(ctx,f.cx,f.cy,cw,ch,fromMode==="both"?"元両手":fromMode==="one"?"元"+oneHand:"元"+(i===0?"左":"右"),"#0a84ff"));
+  if(learnTo)label(ctx,learnTo.cx,learnTo.cy,cw,ch,"先"+toHand,"#ff7a3c");
+  if(learnFeet.L)label(ctx,learnFeet.L.cx,learnFeet.L.cy,cw,ch,"左足","#64d2ff");
+  if(learnFeet.R)label(ctx,learnFeet.R.cx,learnFeet.R.cy,cw,ch,"右足","#64d2ff");});
  const recs=DB.records.filter(r=>r.wallId===(w&&w.id));
  $("recList").innerHTML="記録 "+recs.length+"件<br>"+recs.slice(-8).reverse().map(r=>
-  `<button class="chip" onclick="editRecById('${r.id}')">${r.ok?"成功":"失敗"} ${esc(r.move)} ${r.fromMode==="both"?"元両手":"元左右別"}→先${r.toHand||""} 距離${(r.d*100).toFixed(0)} ✎</button>`).join("");}
-function learnReset(msg){learnFroms=[];learnFrom=learnTo=null;editRecId=null;
+  `<button class="chip" onclick="editRecById('${r.id}')">${r.ok?"成功":"失敗"} ${esc(r.move)} ${r.fromMode==="both"?"元両手":r.fromMode==="one"?"元"+(r.oneHand||""):"元左右別"}→先${r.toHand||""}${r.footL?" 左足":""}${r.footR?" 右足":""} 距離${(r.d*100).toFixed(0)} ✎</button>`).join("");}
+function learnReset(msg){learnFroms=[];learnFrom=learnTo=null;editRecId=null;learnFeet={L:null,R:null};footTarget=null;$("footLBtn").classList.remove("on");$("footRBtn").classList.remove("on");
  $("recDelete").style.display="none";$("recSave").textContent="記録する";
  $("learnHint").textContent=msg||"移動元のホールドをタップしてください。";renderLearn();}
 function setFromMode(m){fromMode=m;
  $("fromSeparate").classList.toggle("on",m==="separate");
  $("fromBoth").classList.toggle("on",m==="both");
- learnReset(m==="both"?"両手で持っている元ホールドを1個タップしてください。":"元ホールドを左手→右手の順に2個タップしてください。");}
+ $("fromOne").classList.toggle("on",m==="one");
+ $("oneHandLabel").style.display=$("oneHandRow").style.display=m==="one"?"":"none";
+ learnReset(m==="both"?"両手で持っている元ホールドを1個タップしてください。":m==="one"?"ワンハンドの元ホールドを1個タップしてください。":"元ホールドを左手→右手の順に2個タップしてください。片手だけならワンハンドを選んでください。");}
 $("fromSeparate").onclick=()=>setFromMode("separate");
 $("fromBoth").onclick=()=>setFromMode("both");
+$("fromOne").onclick=()=>setFromMode("one");
+$("oneHandL").onclick=()=>{oneHand="左";$("oneHandL").classList.add("on");$("oneHandR").classList.remove("on");renderLearn();};
+$("oneHandR").onclick=()=>{oneHand="右";$("oneHandR").classList.add("on");$("oneHandL").classList.remove("on");renderLearn();};
+$("footLBtn").onclick=()=>{footTarget=footTarget==="L"?null:"L";
+ $("footLBtn").classList.toggle("on",footTarget==="L");$("footRBtn").classList.remove("on");
+ $("learnHint").textContent=footTarget?"左足のフットホールドをタップしてください（任意）。":"";};
+$("footRBtn").onclick=()=>{footTarget=footTarget==="R"?null:"R";
+ $("footRBtn").classList.toggle("on",footTarget==="R");$("footLBtn").classList.remove("on");
+ $("learnHint").textContent=footTarget?"右足のフットホールドをタップしてください（任意）。":"";};
+$("footClear").onclick=()=>{learnFeet={L:null,R:null};footTarget=null;
+ $("footLBtn").classList.remove("on");$("footRBtn").classList.remove("on");renderLearn();};
 $("toHandL").onclick=()=>{toHand="左";$("toHandL").classList.add("on");$("toHandR").classList.remove("on");renderLearn();};
 $("toHandR").onclick=()=>{toHand="右";$("toHandR").classList.add("on");$("toHandL").classList.remove("on");renderLearn();};
 $("learnWall").onchange=()=>learnReset();
 $("learnCanvas").addEventListener("pointerdown",e=>{const w=wall($("learnWall").value);if(!w)return;
  const h=nearestHold(w,posOn(e.target,e),0.09);if(!h)return;
- const needFrom=fromMode==="both"?1:2;
+ if(footTarget){learnFeet[footTarget]=h;
+  $("learnHint").textContent=(footTarget==="L"?"左足":"右足")+"のフットホールドを設定しました。";
+  footTarget=null;$("footLBtn").classList.remove("on");$("footRBtn").classList.remove("on");
+  renderLearn();return;}
+ const needFrom=fromMode==="separate"?2:1;
  if(learnFroms.length<needFrom){if(learnFroms.some(f=>f.id===h.id))return;
   learnFroms.push(h);learnFrom=learnFroms[0];
   $("learnHint").textContent=learnFroms.length<needFrom?"もう1個、元のホールドをタップしてください。":"移動先のホールドをタップしてください。";}
@@ -331,6 +354,12 @@ window.editRecById=id=>{const r=DB.records.find(x=>x.id===id);if(!r)return;
  fromMode=r.fromMode||"separate";fromHand=r.fromHand||"右";toHand=r.toHand||"右";
  $("fromSeparate").classList.toggle("on",fromMode==="separate");
  $("fromBoth").classList.toggle("on",fromMode==="both");
+ $("fromOne").classList.toggle("on",fromMode==="one");
+ $("oneHandLabel").style.display=$("oneHandRow").style.display=fromMode==="one"?"":"none";
+ oneHand=r.oneHand||"右";
+ $("oneHandL").classList.toggle("on",oneHand==="左");$("oneHandR").classList.toggle("on",oneHand==="右");
+ learnFeet={L:r.footL?w.holds.find(h=>h.id===r.footL)||null:null,
+  R:r.footR?w.holds.find(h=>h.id===r.footR)||null:null};footTarget=null;
  $("toHandL").classList.toggle("on",toHand==="左");$("toHandR").classList.toggle("on",toHand==="右");
  const ids=r.fromIds||[r.from];
  learnFroms=ids.map(i=>w.holds.find(h=>h.id===i)).filter(Boolean);
@@ -343,11 +372,11 @@ $("recDelete").onclick=()=>{if(!editRecId)return;
  if(!confirm("この記録を削除しますか？"))return;
  DB.records=DB.records.filter(r=>r.id!==editRecId);save();learnReset("記録を削除しました。");};
 $("recSave").onclick=()=>{const w=wall($("learnWall").value);
- const needFrom=fromMode==="both"?1:2;
+ const needFrom=fromMode==="separate"?2:1;
  if(!w||learnFroms.length<needFrom||!learnTo){alert("移動元と移動先を選んでください。");return;}
  const nearest=learnFroms.slice().sort((a,b)=>dist(a,learnTo)-dist(b,learnTo))[0];
  const data={wallId:w.id,from:nearest.id,fromIds:learnFroms.map(f=>f.id),to:learnTo.id,
-  fromMode,fromHand:fromMode==="both"?"両手":"左右別",toHand,
+  fromMode,fromHand:fromMode==="both"?"両手":fromMode==="one"?oneHand:"左右別",oneHand,toHand,footL:learnFeet.L?learnFeet.L.id:null,footR:learnFeet.R?learnFeet.R.id:null,
   fromType:nearest.type,toType:learnTo.type,toFeel:learnTo.feel,
   ok:$("recOk").value==="1",move:$("recMove").value,d:dist(nearest,learnTo),
   dy:nearest.cy-learnTo.cy,t:0};
