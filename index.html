@@ -31,6 +31,7 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
  </div>
  <div class="card" id="wallEditCard" style="display:none"><h2 id="wallEditTitle"></h2>
   <div class="row" style="margin-bottom:8px"><button id="zoomOut">− ズーム</button><button id="zoomIn">＋ ズーム</button><button id="zoomReset">等倍</button></div>
+  <div class="row" id="unlockRow" style="display:none;margin-bottom:8px"><button id="unlockBtn">選択を解除</button></div>
   <div id="wallZoomWrap" style="overflow:auto;max-height:72vh;border-radius:12px;-webkit-overflow-scrolling:touch"><canvas id="wallCanvas" class="stage"></canvas></div>
   <label>手動登録の方法</label>
   <div class="row"><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
@@ -218,9 +219,10 @@ function applyZoom(){$("wallCanvas").style.width=(zoom*100)+"%";drawWall();}
 $("zoomIn").onclick=()=>{zoom=Math.min(4,zoom*1.4);applyZoom();};
 $("zoomOut").onclick=()=>{zoom=Math.max(1,zoom/1.4);applyZoom();};
 $("zoomReset").onclick=()=>{zoom=1;applyZoom();};
-function lockSelection(){$("wallCanvas").style.touchAction="pan-x pan-y";
+function lockSelection(){$("wallCanvas").style.touchAction="pan-x pan-y";$("unlockRow").style.display="";
  $("wallHint").textContent="選択を固定しました。自由にスクロールできます。やめるときは「解除」を押してください。";}
-function unlockSelection(){$("wallCanvas").style.touchAction="none";}
+function unlockSelection(){$("wallCanvas").style.touchAction="none";$("unlockRow").style.display="none";}
+$("unlockBtn").onclick=()=>$("holdCancel").click();
 function setMode(m){mode=m;["Draw","Circle","Tap"].forEach(k=>
  $("mode"+k).classList.toggle("on",m===k.toLowerCase()));
  if(!selectionLocked)unlockSelection();
