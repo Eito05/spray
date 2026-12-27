@@ -551,11 +551,17 @@ function generate(){const w=wall($("genWall").value);
  const maxSteps=wantMoves?Math.max(0,wantMoves-1):6;
  for(let step=0;step<maxSteps;step++){
   if(!wantMoves&&dist(cur,goal)<=baseReach*1.15&&step>=2)break;
-  const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy+0.05&&h.cy>goal.cy)
+  const remain=maxSteps-step; // この手のあとゴールまで残る手数
+  const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy+0.05&&h.cy>goal.cy
+   // ゴールから遠ざかる手・横に逸れすぎる手は使わない
+   &&dist(h,goal)<dist(cur,goal)
+   // 残り手数でゴールに届く範囲だけ（最後の手前はゴールに届く位置）
+   &&dist(h,goal)<=baseReach*1.15*Math.max(1,remain)
+   &&(remain>1||dist(h,goal)<=baseReach*1.15))
    .map(h=>{const d=dist(cur,h);
      // 近すぎる手は強く避け、学習した距離感に寄せる
      const closePenalty=d<minD?(minD-d)*30:0;
-     return{h,d,v:score(h)-Math.abs(d-targetD)*6-closePenalty+(cur.cy-h.cy)*1.2-dist(h,goal)*0.8};})
+     return{h,d,v:score(h)-Math.abs(d-targetD)*6-closePenalty+(cur.cy-h.cy)*1.2-dist(h,goal)*2.5};})
    .filter(c=>c.d>Math.max(0.07,minD*0.7)&&c.d<baseReach*1.15).sort((a,b)=>b.v-a.v);
   if(!cands.length)break;
   const pick=cands[Math.floor(Math.random()*Math.min(3,cands.length))].h;
