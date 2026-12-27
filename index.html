@@ -168,7 +168,7 @@ function drawWall(){const w=wall(curWallId);if(!w)return;const cv=$("wallCanvas"
    label(ctx,h.cx,h.cy,cw,ch,h.type,FEEL_COLOR[h.feel]);});
   if(pendingPts)outline(ctx,pendingPts,cw,ch,"#0a84ff",[],3);
   $("holdList").innerHTML="登録済みホールド: "+w.holds.length+"個 "+
-   w.holds.map(h=>`<span class="chip">${esc(h.type)} 保持感${h.feel}${h.foot?" F可":""}</span>`).join("");
+   w.holds.map(h=>`<button class="chip" onclick="editHoldById('${h.id}')">${esc(h.type)} 保持感${h.feel}${h.foot?" F可":""} ✎</button>`).join("");
  });}
 
 /* ---------- 自動感知: 色の連結成分 ---------- */
@@ -255,7 +255,9 @@ $("wallCanvas").addEventListener("pointermove",e=>{if(!drawing)return;e.preventD
  if(Math.hypot(p[0]-last[0],p[1]-last[1])>0.004){drawing.push(p);pendingPts=drawing;drawWall();}});
 $("wallCanvas").addEventListener("pointerup",e=>{if(!drawing)return;
  const pts=drawing;drawing=null;
- if(pts.length<5){pendingPts=null;drawWall();return;}
+ if(pts.length<5){pendingPts=null;
+  const h=nearestHold(wall(curWallId),pts[0],0.05);
+  if(h)openEditor(h);else drawWall();return;}
  startNewHold(pts);});
 function centroid(pts){return[pts.reduce((s,p)=>s+p[0],0)/pts.length,
  pts.reduce((s,p)=>s+p[1],0)/pts.length];}
@@ -265,6 +267,9 @@ function openEditor(h){editHoldId=h.id;pendingPts=null;selectionLocked=true;lock
  $("hType").value=h.type;$("hFeel").value=h.feel;$("hDir").value=h.dir;
  $("hSize").value=h.size;$("hFoot").value=h.foot?1:0;$("hMemo").value=h.memo||"";
  $("holdEditor").style.display="";$("holdDelete").disabled=false;drawWall();}
+window.editHoldById=id=>{const w=wall(curWallId);if(!w)return;
+ const h=w.holds.find(x=>x.id===id);if(h){openEditor(h);
+ $("holdEditor").scrollIntoView({behavior:"smooth",block:"center"});}};
 $("holdSave").onclick=()=>{const w=wall(curWallId);if(!w)return;
  const data={type:$("hType").value,feel:+$("hFeel").value,dir:$("hDir").value,
   size:$("hSize").value,foot:$("hFoot").value==="1",memo:$("hMemo").value.trim()};
