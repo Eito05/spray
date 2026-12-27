@@ -560,7 +560,7 @@ function generate(){const w=wall($("genWall").value);
  for(let step=0;step<maxSteps;step++){
   if(!wantMoves&&dist(cur,goal)<=baseReach*1.15&&step>=2)break;
   const remain=maxSteps-step; // この手のあとゴールまで残る手数
-  const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy+0.05&&h.cy>goal.cy
+  const cands=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy-0.01&&h.cy>goal.cy
    // ゴールから遠ざかる手・横に逸れすぎる手は使わない
    &&dist(h,goal)<dist(cur,goal)
    // 残り手数でゴールに届く範囲だけ（最後の手前はゴールに届く位置）
@@ -574,7 +574,7 @@ function generate(){const w=wall($("genWall").value);
   let pool=cands;
   if(!pool.length&&wantMoves){
    // 手数を守るため、ゴール方向の条件を緩めて探し直す
-   pool=hands.filter(h=>!used.has(h.id)&&h.cy>goal.cy)
+   pool=hands.filter(h=>!used.has(h.id)&&h.cy<cur.cy&&h.cy>goal.cy)
     .map(h=>{const d=dist(cur,h);
      return{h,d,v:score(h)-Math.abs(d-targetD)*6-dist(h,goal)*2.5};})
     .filter(c=>c.d>0.05&&c.d<baseReach*1.3).sort((a,b)=>b.v-a.v);}
