@@ -33,6 +33,7 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <div class="row" style="margin-bottom:8px"><button id="zoomOut">− ズーム</button><button id="zoomIn">＋ ズーム</button><button id="zoomReset">等倍</button></div>
   <div class="row" id="unlockRow" style="display:none;margin-bottom:8px"><button id="unlockBtn">選択を解除</button></div>
   <div id="wallZoomWrap" style="overflow:auto;max-height:72vh;border-radius:12px;-webkit-overflow-scrolling:touch"><canvas id="wallCanvas" class="stage"></canvas></div>
+  <details style="margin:10px 0"><summary style="font-size:14px;padding:8px 0">壁情報の編集（傾斜・キャリブレーション）</summary>
   <label>壁の傾斜（度、任意）</label>
   <div class="row"><input id="wallAngle" type="number" inputmode="numeric" placeholder="例: 30（垂壁は0、スラブはマイナス）"><button id="angleSave">傾斜を保存</button></div>
   <div class="small" id="angleNote"></div>
@@ -42,6 +43,7 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <label>地面から頭までの高さ（cm）</label><input id="calibCm" type="number" inputmode="numeric" placeholder="例: 170">
   <div class="row" style="margin-top:8px"><button id="calibSave">キャリブレーションを保存</button><button id="calibClear">解除</button></div>
   <div class="small" id="calibNote"></div>
+  </details>
   <label>手動登録の方法</label>
   <div class="row"><button id="modeDraw" class="on">なぞって囲む</button><button id="modeCircle">丸で置く</button><button id="modeTap">ホールド選択</button></div>
   <div class="small" id="wallHint">写真の上を指でなぞると、その輪郭のままホールドになります。</div>
