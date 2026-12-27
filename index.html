@@ -20,7 +20,7 @@ canvas.stage{width:100%;border-radius:12px;background:#000;touch-action:none;dis
 video{width:100%;border-radius:12px;background:#000}.vidwrap{position:relative}.vidwrap canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26px;font-weight:800}
 </style></head><body>
-<header><h1>課題自動生成システム</h1><div class="sub">壁のホールドに保持感を貯めて、動画の動きから距離感を学習して課題を組む。写真・動画は端末内処理のみ、データはこの端末のブラウザに保存。</div></header>
+<header><h1>課題自動生成システム</h1><div class="sub">壁のホールドに保持感を貯めて、動きの記録から距離感を学習して課題を組む。写真は端末内処理のみ、データはこの端末のブラウザに保存。</div></header>
 <main>
 <section id="tab-wall" class="tab on">
  <div class="card"><h2>壁を登録</h2>
@@ -51,14 +51,8 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
 </section>
 
 <section id="tab-learn" class="tab">
- <div class="card"><h2>動画から学習</h2>
-  <label>壁</label><select id="learnWall"></select>
-  <label>登った動画（端末内処理、送信しません）</label><input id="videoFile" type="file" accept="video/*">
-  <div class="vidwrap"><video id="video" playsinline controls></video><canvas id="poseCanvas"></canvas></div>
-  <div class="row"><button id="playBtn">再生/一時停止</button><button id="backBtn">−1コマ</button><button id="fwdBtn">+1コマ</button></div>
-  <div class="small" id="poseNote">骨格推定（MediaPipe）は動画を選ぶと読み込みます。失敗しても骨格なしで記録できます。</div>
- </div>
  <div class="card"><h2>動きを記録</h2>
+  <label>壁</label><select id="learnWall"></select>
   <canvas id="learnCanvas" class="stage"></canvas>
   <label>元の持ち方</label>
   <div class="row"><button id="fromSeparate" class="on">セパレート</button><button id="fromBoth">両手（マッチ）</button></div>
@@ -300,37 +294,7 @@ $("holdRedraw").onclick=()=>{if(editHoldId){const w=wall(curWallId);
  pendingPts=null;selectionLocked=false;$("holdEditor").style.display="none";setMode("draw");drawWall();
  $("wallHint").textContent="もう一度なぞって囲んでください。";};
 
-/* ---------- 学習: 動画 + MediaPipe ---------- */
-let poseLandmarker=null,poseLoading=false;
-async function initPose(){
- if(poseLandmarker||poseLoading)return;poseLoading=true;
- try{
-  const vision=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
-  const fileset=await vision.FilesetResolver.forVisionTasks(
-   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-  poseLandmarker=await vision.PoseLandmarker.createFromOptions(fileset,{
-   baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:"GPU"},
-   runningMode:"VIDEO",numPoses:1});
-  $("poseNote").textContent="骨格推定が使えます。手首に印が出ます（動画は端末内処理のみ）。";
- }catch(e){$("poseNote").textContent="骨格推定を読み込めませんでした。骨格なしで記録できます。";}
- poseLoading=false;}
-$("videoFile").onchange=e=>{const f=e.target.files[0];if(!f)return;
- $("video").src=URL.createObjectURL(f);initPose();};
-$("playBtn").onclick=()=>{const v=$("video");v.paused?v.play():v.pause();};
-$("backBtn").onclick=()=>{$("video").currentTime=Math.max(0,$("video").currentTime-1/30);};
-$("fwdBtn").onclick=()=>{$("video").currentTime+=1/30;};
-function poseLoop(){const v=$("video"),cv=$("poseCanvas");
- if(poseLandmarker&&v.readyState>=2&&v.videoWidth){
-  try{const res=poseLandmarker.detectForVideo(v,performance.now());
-   cv.width=v.clientWidth;cv.height=v.clientHeight;
-   const ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);
-   if(res.landmarks&&res.landmarks[0]){[15,16].forEach(i=>{const p=res.landmarks[0][i];
-     ctx.fillStyle="#ff5a1f";ctx.beginPath();
-     ctx.arc(p.x*cv.width,p.y*cv.height,7,0,7);ctx.fill();});}
-  }catch(e){}}
- requestAnimationFrame(poseLoop);}
-requestAnimationFrame(poseLoop);
-
+/* ---------- 学習: 動きの記録 ---------- */
 function renderLearn(){const w=wall($("learnWall").value);const cv=$("learnCanvas");
  if(!w){$("learnHint").textContent="先に壁タブで壁を登録してください。";return;}
  getImg(w,img=>{const{ctx,cw,ch}=setupCanvas(cv,w);ctx.drawImage(img,0,0,cw,ch);
@@ -393,7 +357,7 @@ $("recSave").onclick=()=>{const w=wall($("learnWall").value);
   fromMode,fromHand:fromMode==="both"?"両手":fromHand,toHand,
   fromType:nearest.type,toType:learnTo.type,toFeel:learnTo.feel,
   ok:$("recOk").value==="1",move:$("recMove").value,d:dist(nearest,learnTo),
-  dy:nearest.cy-learnTo.cy,t:$("video").currentTime||0};
+  dy:nearest.cy-learnTo.cy,t:0};
  if(editRecId){Object.assign(DB.records.find(r=>r.id===editRecId),data);}
  else DB.records.push(Object.assign({id:uid()},data));
  save();learnReset(editRecId?"変更を保存しました。":"記録しました。次の移動元をタップしてください。");};
