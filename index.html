@@ -68,6 +68,15 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <div class="row" style="margin-top:10px"><button id="recSave" class="primary">記録する</button><button id="recClear">選び直す</button><button id="recDelete" style="display:none">記録を削除</button></div>
   <div id="recList" class="small"></div>
  </div>
+ <div class="card"><h2>自分の課題とグレードを登録</h2>
+  <div class="small">自分で作った課題を、スタートからゴールの順にホールドをタップして登録してください。グレードごとの距離・保持感を学習して、生成時のグレード要望に使います。</div>
+  <label>グレード</label><select id="myGrade"><option>8級</option><option>7級</option><option>6級</option><option>5級</option><option>4級</option><option>3級</option><option>2級</option><option>1級</option><option>初段</option><option>二段</option><option>三段</option><option>四段</option><option>五段</option></select>
+  <label>結果</label><select id="myOk"><option value="1">完登</option><option value="0">未完登</option></select>
+  <div class="row" style="margin-top:10px"><button id="myProbStart">課題のホールドを選ぶ</button><button id="myProbUndo">1手戻す</button><button id="myProbClear">選び直す</button></div>
+  <div class="small" id="myProbHint"></div>
+  <div class="row" style="margin-top:10px"><button id="myProbSave" class="primary">課題を登録</button></div>
+  <div id="myProbList" class="small"></div>
+ </div>
 </section>
 
 <section id="tab-gen" class="tab">
@@ -75,6 +84,7 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
   <label>壁</label><select id="genWall"></select>
   <label>手数（スタート含まず、ゴール含む）</label>
   <select id="genMoves"><option value="0">指定なし</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>
+  <label>グレード要望</label><select id="genGrade"><option value="">指定なし</option><option>8級</option><option>7級</option><option>6級</option><option>5級</option><option>4級</option><option>3級</option><option>2級</option><option>1級</option><option>初段</option><option>二段</option><option>三段</option><option>四段</option><option>五段</option></select>
   <label>狙い</label><select id="genAim"><option value="reach">ギリ届く距離</option><option value="weak">苦手保持の克服</option><option value="fun">気持ちよく</option><option value="random">ランダム</option></select>
   <div class="row" style="margin-top:10px"><button id="genBtn" class="primary">生成する</button><button id="genAgain">作り直す</button></div>
   <canvas id="genCanvas" class="stage" style="margin-top:10px"></canvas>
@@ -99,14 +109,15 @@ input[type=range]{padding:0}h2{font-size:16px;margin:0 0 8px}.stat{font-size:26p
 "use strict";
 const $=id=>document.getElementById(id);
 const KEY="spray_v1";
-let DB={walls:[],records:[],problems:[]};
+let DB={walls:[],records:[],problems:[],myProblems:[]};
 try{const r=localStorage.getItem(KEY);if(r)DB=JSON.parse(r);}catch(e){}
+if(!DB.myProblems)DB.myProblems=[];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));return true;}
  catch(e){alert("保存に失敗しました。端末の保存容量が足りない可能性があります。壁写真を減らしてください。");return false;}}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const FEEL_COLOR={5:"#30d158",4:"#a6e635",3:"#ffd60a",2:"#ff9f0a",1:"#ff453a"};
 let curWallId=null,candidates=[],rejectMode=false,mode="draw",editHoldId=null,pendingPts=null;
-let learnFrom=null,learnTo=null,curProblem=null;let learnFroms=[],fromMode="separate",fromHand="右",toHand="右",editRecId=null;let learnFeet={L:null,R:null},footTarget=null,oneHand="右";
+let learnFrom=null,learnTo=null,curProblem=null;let learnFroms=[],fromMode="separate",fromHand="右",toHand="右",editRecId=null;let learnFeet={L:null,R:null},footTarget=null,oneHand="右";let myProbSeq=[],myProbMode=false;
 const wall=id=>DB.walls.find(w=>w.id===id);
 const dist=(a,b)=>Math.hypot(a.cx-b.cx,a.cy-b.cy);
 
@@ -307,7 +318,9 @@ function renderLearn(){const w=wall($("learnWall").value);const cv=$("learnCanva
   learnFroms.forEach((f,i)=>label(ctx,f.cx,f.cy,cw,ch,fromMode==="both"?"元両手":fromMode==="one"?"元"+oneHand:"元"+(i===0?"左":"右"),"#0a84ff"));
   if(learnTo)label(ctx,learnTo.cx,learnTo.cy,cw,ch,"先"+toHand,"#ff7a3c");
   if(learnFeet.L)label(ctx,learnFeet.L.cx,learnFeet.L.cy,cw,ch,"左足","#64d2ff");
-  if(learnFeet.R)label(ctx,learnFeet.R.cx,learnFeet.R.cy,cw,ch,"右足","#64d2ff");});
+  if(learnFeet.R)label(ctx,learnFeet.R.cx,learnFeet.R.cy,cw,ch,"右足","#64d2ff");
+  myProbSeq.forEach((h,i,arr)=>{outline(ctx,h.pts,cw,ch,"#bf5af2",[],4);
+   label(ctx,h.cx,h.cy,cw,ch,i===0?"S":i===arr.length-1?"G":String(i),"#bf5af2");});});
  const recs=DB.records.filter(r=>r.wallId===(w&&w.id));
  $("recList").innerHTML="記録 "+recs.length+"件<br>"+recs.slice(-8).reverse().map(r=>
   `<button class="chip" onclick="editRecById('${r.id}')">${r.ok?"成功":"失敗"} ${esc(r.move)} ${r.fromMode==="both"?"元両手":r.fromMode==="one"?"元"+(r.oneHand||""):"元左右別"}→先${r.toHand||""}${r.footL?" 左足":""}${r.footR?" 右足":""} 距離${(r.d*100).toFixed(0)} ✎</button>`).join("");}
@@ -335,9 +348,30 @@ $("footClear").onclick=()=>{learnFeet={L:null,R:null};footTarget=null;
  $("footLBtn").classList.remove("on");$("footRBtn").classList.remove("on");renderLearn();};
 $("toHandL").onclick=()=>{toHand="左";$("toHandL").classList.add("on");$("toHandR").classList.remove("on");renderLearn();};
 $("toHandR").onclick=()=>{toHand="右";$("toHandR").classList.add("on");$("toHandL").classList.remove("on");renderLearn();};
+function renderMyProbs(){const el=$("myProbList");if(!el)return;
+ el.innerHTML="登録した課題 "+DB.myProblems.length+"件<br>"+DB.myProblems.slice(-8).reverse().map(m=>
+  `<button class="chip" onclick="delMyProb('${m.id}')">${esc(m.grade)} ${m.seq.length-1}手 ${m.ok?"完登":"未完登"} ✕</button>`).join("");}
+window.delMyProb=id=>{if(!confirm("この課題登録を消しますか？"))return;
+ DB.myProblems=DB.myProblems.filter(m=>m.id!==id);save();renderMyProbs();};
+$("myProbStart").onclick=()=>{myProbMode=!myProbMode;
+ $("myProbStart").classList.toggle("on",myProbMode);
+ $("myProbHint").textContent=myProbMode?"スタートからゴールの順にホールドをタップしてください。":"";};
+$("myProbUndo").onclick=()=>{myProbSeq.pop();renderLearn();};
+$("myProbClear").onclick=()=>{myProbSeq=[];renderLearn();};
+$("myProbSave").onclick=()=>{const w=wall($("learnWall").value);
+ if(!w||myProbSeq.length<2){alert("スタートからゴールまで2個以上選んでください。");return;}
+ const ds=[];for(let i=1;i<myProbSeq.length;i++)ds.push(dist(myProbSeq[i-1],myProbSeq[i]));
+ DB.myProblems.push({id:uid(),wallId:w.id,grade:$("myGrade").value,ok:$("myOk").value==="1",
+  seq:myProbSeq.map(h=>h.id),avgD:ds.reduce((a,b)=>a+b,0)/ds.length,maxD:Math.max(...ds),
+  avgFeel:myProbSeq.reduce((a,h)=>a+h.feel,0)/myProbSeq.length,created:Date.now()});
+ save();myProbSeq=[];myProbMode=false;$("myProbStart").classList.remove("on");
+ $("myProbHint").textContent="登録しました。";renderMyProbs();renderLearn();};
 $("learnWall").onchange=()=>learnReset();
 $("learnCanvas").addEventListener("pointerdown",e=>{const w=wall($("learnWall").value);if(!w)return;
  const h=nearestHold(w,posOn(e.target,e),0.09);if(!h)return;
+ if(myProbMode){myProbSeq.push(h);
+  $("myProbHint").textContent=myProbSeq.length+"個選択中（"+(myProbSeq.length-1)+"手）。ゴールまで選んだら「課題を登録」を押してください。";
+  renderLearn();return;}
  if(footTarget){learnFeet[footTarget]=h;
   $("learnHint").textContent=(footTarget==="L"?"左足":"右足")+"のフットホールドを設定しました。";
   footTarget=null;$("footLBtn").classList.remove("on");$("footRBtn").classList.remove("on");
@@ -412,14 +446,21 @@ function renderSummary(){const s=stats();
 function generate(){const w=wall($("genWall").value);
  if(!w||w.holds.length<6){$("genReason").textContent="ホールドが6個以上ある壁を選んでください（壁タブで登録）。";return;}
  const aim=$("genAim").value,s=stats();const wantMoves=+$("genMoves").value;
+ const wantGrade=$("genGrade").value;
+ const gradeProbs=wantGrade?DB.myProblems.filter(m=>m.grade===wantGrade):[];
+ const gradeAvgD=gradeProbs.length?gradeProbs.reduce((a,m)=>a+m.avgD,0)/gradeProbs.length:null;
+ const gradeFeel=gradeProbs.length?gradeProbs.reduce((a,m)=>a+m.avgFeel,0)/gradeProbs.length:null;
  const baseReach=s.maxD||0.30; // 仮基準
- const targetD=aim==="reach"?baseReach*0.95:aim==="fun"?baseReach*0.6:baseReach*0.8;
+ let targetD=aim==="reach"?baseReach*0.95:aim==="fun"?baseReach*0.6:baseReach*0.8;
+ if(gradeAvgD)targetD=gradeAvgD;
  const hands=w.holds.slice();
  const score=h=>{let v=Math.random()*0.4;
   if(aim==="weak"&&s.weak.includes(h.type))v+=2;
   if(aim==="weak"&&h.feel<=2)v+=0.7;
   if(aim==="fun")v+=h.feel*0.35;
-  if(h.size==="小")v+=0.25;return v;};
+  if(h.size==="小")v+=0.25;
+  if(gradeFeel!==null)v-=Math.abs(h.feel-gradeFeel)*0.5;
+  return v;};
  // スタートは基本いちばん低い位置、ゴールは基本いちばん高い位置
  const byLow=hands.slice().sort((a,b)=>b.cy-a.cy);
  const byHigh=hands.slice().sort((a,b)=>a.cy-b.cy);
@@ -448,7 +489,8 @@ function generate(){const w=wall($("genWall").value);
  curProblem.reason=(s.n<10?"記録が少ないため仮基準（届く距離=画面比30）で生成。":"学習データ（成功最大距離"+(s.maxD*100).toFixed(0)+"）をもとに生成。")
   +"手数"+(seq.length-1)+"手（スタート含まずゴール含む）、フット"+feet.length+"個指定。スタートは低い位置、ゴールは高い位置に置きました。"
   +(weakIn?"苦手な保持を"+weakIn+"手含みます。":"")
-  +(aim==="reach"?"距離は成功実績の上限付近を狙いました。":aim==="fun"?"保持感の良いホールド中心です。":"");
+  +(aim==="reach"?"距離は成功実績の上限付近を狙いました。":aim==="fun"?"保持感の良いホールド中心です。":"")
+  +(wantGrade?(gradeProbs.length?"グレード要望"+wantGrade+"：登録課題"+gradeProbs.length+"件の平均距離・保持感に寄せました。":"グレード要望"+wantGrade+"の登録課題がまだないため、距離・保持感は仮基準です。学習タブで課題を登録すると精度が上がります。"):"");
  drawProblem();$("genReason").textContent=curProblem.reason;}
 function drawProblem(cv){cv=cv||$("genCanvas");if(!curProblem)return;
  const w=wall(curProblem.wallId);if(!w)return;
@@ -481,7 +523,7 @@ $("probPng").onclick=()=>{if(!curProblem){alert("先に生成してください�
   const a=document.createElement("a");a.download="spray-problem.png";
   a.href=cv.toDataURL("image/png");a.click();});};
 
-renderWalls();
+renderWalls();renderMyProbs();
 if(DB.walls.length)openWall(DB.walls[0].id);
 
 /* ---------- バックアップ ---------- */
@@ -503,13 +545,13 @@ $("restoreFile").onchange=e=>{
   try{
    const data=JSON.parse(r.result);
    const db=data&&data.db?data.db:data;
-   if(!db||!Array.isArray(db.walls)||!Array.isArray(db.records)||!Array.isArray(db.problems))throw new Error("形式が違います");
+   if(!db||!Array.isArray(db.walls)||!Array.isArray(db.records)||!Array.isArray(db.problems))throw new Error("形式が違います");if(!db.myProblems)db.myProblems=[];
    if(!confirm("現在のデータを置き換えて復元します。壁"+db.walls.length+"件、記録"+db.records.length+"件、課題"+db.problems.length+"件。よろしいですか？"))return;
    DB=db;
    if(!save())return;
    curWallId=null;candidates=[];editHoldId=null;pendingPts=null;learnFrom=learnTo=null;learnFroms=[];curProblem=null;
    $("wallEditCard").style.display="none";
-   renderWalls();renderLearn();renderGenList();renderSummary();
+   renderWalls();renderLearn();renderMyProbs();renderGenList();renderSummary();
    $("backupNote").textContent="復元しました（壁"+DB.walls.length+"件、記録"+DB.records.length+"件、課題"+DB.problems.length+"件）。";
   }catch(err){alert("読み込めませんでした: "+err.message);}
   e.target.value="";
