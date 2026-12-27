@@ -138,7 +138,7 @@ $("wallFile").onchange=e=>{
 function renderWalls(){
  $("wallList").innerHTML=DB.walls.length?DB.walls.map(w=>
   `<div class="wallitem"><img src="${w.img}"><div class="grow"><b>${esc(w.name)}</b><div class="small">ホールド ${w.holds.length}個</div></div>
-   <button onclick="openWall('${w.id}')">開く</button><button onclick="delWall('${w.id}')">削除</button></div>`).join("")
+   <button onclick="openWall('${w.id}')">開く</button><button onclick="renameWall('${w.id}')">名前編集</button><button onclick="delWall('${w.id}')">削除</button></div>`).join("")
   :'<div class="small">まだ壁がありません。まず壁の写真を1枚登録してください。</div>';
  const opts=DB.walls.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join("");
  $("learnWall").innerHTML=opts;$("genWall").innerHTML=opts;
@@ -148,6 +148,11 @@ window.delWall=id=>{if(!confirm("この壁とホールド・記録を消しま�
  DB.walls=DB.walls.filter(w=>w.id!==id);DB.records=DB.records.filter(r=>r.wallId!==id);
  DB.problems=DB.problems.filter(p=>p.wallId!==id);save();renderWalls();
  if(curWallId===id)$("wallEditCard").style.display="none";};
+window.renameWall=id=>{const w=wall(id);if(!w)return;
+ const name=prompt("壁の名前",w.name);if(name===null)return;
+ const t=name.trim();if(!t){alert("名前を入れてください。");return;}
+ w.name=t;save();renderWalls();
+ if(curWallId===id)$("wallEditTitle").textContent=t;};
 window.openWall=id=>{curWallId=id;candidates=[];$("wallEditCard").style.display="";
  $("wallEditTitle").textContent=wall(id).name;drawWall();};
 
