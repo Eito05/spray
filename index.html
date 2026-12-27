@@ -481,7 +481,8 @@ function generate(){const w=wall($("genWall").value);
   const pick=cands[Math.floor(Math.random()*Math.min(3,cands.length))].h;
   seq.push(pick);used.add(pick.id);cur=pick;}
  seq.push(goal);
- const feet=w.holds.filter(h=>h.foot&&!used.has(h.id))
+ // 手で使ったホールドも足で使える
+ const feet=w.holds.filter(h=>h.foot)
   .sort((a,b)=>b.cy-a.cy).slice(0,4);
  curProblem={id:uid(),wallId:w.id,aim,seq:seq.map(h=>h.id),feet:feet.map(h=>h.id),
   reason:"",created:Date.now()};
